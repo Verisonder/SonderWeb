@@ -161,7 +161,7 @@ class MainActivity : ComponentActivity(), Browser.Host {
     /** The widget asked for the search to open (BrowserScreen opens it on a fresh tab). */
     var openSearch by mutableStateOf(false)
 
-    /** From the widget's logo: the start page, with nothing open over it. */
+    /** A link from another app opened: nothing stays open over its page (tab list, Settings, menu, typing). */
     var openHome by mutableStateOf(false)
 
     /** The widget's picture button: "Take a photo / Choose a photo" is showing. */
@@ -426,6 +426,9 @@ class MainActivity : ComponentActivity(), Browser.Host {
         }
         val cur = Browser.current
         if (cur != null && cur.isBlank && !cur.isPrivate) Browser.load(cur, url) else Browser.newTab(url, isPrivate = false)
+        // Whatever was left open over the page (the tab list, Settings, the menu, typing) closes,
+        // so the link is what you see.
+        openHome = true
     }
 
     // ---- Browser.Host ----
