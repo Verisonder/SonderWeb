@@ -334,8 +334,8 @@ private fun GroupedSheet(expanded: Boolean, onDismiss: () -> Unit, content: @Com
                         .fillMaxWidth()
                         .heightIn(max = maxH)
                         .graphicsLayer { translationY = drag.value }
-                        .shadow(16.dp, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                        .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                        .shadow(16.dp, RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
+                        .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
                         .background(p.bg)
                         .clickable(interactionSource = null, indication = null) { }
                         .padding(bottom = navBottom + 4.dp),
@@ -426,8 +426,9 @@ private fun ListOption(o: MenuOption) {
 
 /** Shapes for pieces of one rounded group: the outer corners round, the inner ones nearly square. */
 private fun piece(first: Boolean, last: Boolean, vertical: Boolean): RoundedCornerShape {
-    val big = 18.dp
-    val small = 5.dp
+    // Like Firefox's: the group's outer corners well rounded, the inner ones only a little.
+    val big = 30.dp
+    val small = 6.dp
     return if (vertical) {
         RoundedCornerShape(
             topStart = if (first) big else small,
@@ -472,7 +473,7 @@ private fun CardGroup(options: List<MenuOption>) {
                 o.toggle?.let { on ->
                     Box(
                         Modifier
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(if (on) p.accent else p.bg)
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                     ) {
