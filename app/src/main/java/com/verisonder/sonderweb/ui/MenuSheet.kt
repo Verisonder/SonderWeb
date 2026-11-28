@@ -190,11 +190,12 @@ fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean) {
                         if (web && !tab.isPrivate) {
                             add(MenuOption(if (pinned) "Remove from start page" else "Add to start page", if (pinned) Icons.Outlined.Star else Icons.Outlined.StarBorder) { togglePinned() })
                         }
-                        addAll(page)
+                        // Desktop site sits with Settings, below the row of four.
+                        addAll(page.filter { it.toggle == null })
                     },
                 )
                 SideBySide(nav + extensions)
-                CardGroup(app)
+                CardGroup(page.filter { it.toggle != null } + app)
                 // Back, Forward, Share, Refresh: icon over name, like Firefox's.
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
                     BottomAction(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tab.canGoBack) {
