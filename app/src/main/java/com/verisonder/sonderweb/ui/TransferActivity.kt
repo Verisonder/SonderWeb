@@ -46,8 +46,9 @@ class TransferActivity : ComponentActivity() {
             if (inc == null) failed = true else incoming = inc
         }
         val theme = Prefs(this).theme
+        val pureBlack = Prefs(this).pureBlack
         setContent {
-            SonderTheme(paletteFor(theme)) {
+            SonderTheme(paletteFor(theme, pureBlack)) {
                 val p = LocalPalette.current
                 val inc = incoming
                 when {

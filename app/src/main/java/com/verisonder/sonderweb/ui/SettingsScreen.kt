@@ -606,11 +606,13 @@ private fun LookPage(ui: UiState) {
     val p = LocalPalette.current
     val prefs = Browser.prefs
     var theme by remember { mutableStateOf(prefs.theme) }
+    var pureBlack by remember { mutableStateOf(prefs.pureBlack) }
     var barTop by remember { mutableStateOf(prefs.barOnTop) }
     var barHide by remember { mutableStateOf(prefs.barHide) }
     var floating by remember { mutableStateOf(prefs.barFloating) }
     var status by remember { mutableStateOf(prefs.showStatusBar) }
     var statusDynamic by remember { mutableStateOf(prefs.statusBarDynamic) }
+    var statusScrollUp by remember { mutableStateOf(prefs.statusOnScrollUp) }
     val changed = {
         Browser.applySettings()
         ui.themeVersion++
@@ -621,7 +623,19 @@ private fun LookPage(ui: UiState) {
         Choice("Follow the system", theme == 0) { theme = 0; prefs.theme = 0; changed() }
         Choice("Light", theme == 1) { theme = 1; prefs.theme = 1; changed() }
         Choice("Dark", theme == 2) { theme = 2; prefs.theme = 2; changed() }
-        Choice("OLED", theme == 3, "Dark on pure black: black pixels stay off") { theme = 3; prefs.theme = 3; changed() }
+    }
+    // Not for the light theme: there's nothing dark to make black.
+    if (theme != 1) Spacer(Modifier.height(12.dp))
+    if (theme != 1) Group {
+        Toggle(
+            "Pure black",
+            "Whenever SonderWeb is dark (also by the phone's dark mode): black instead of grey, black pixels stay off (OLED).",
+            pureBlack,
+        ) {
+            pureBlack = it
+            prefs.pureBlack = it
+            changed()
+        }
     }
 
     GroupTitle("App icon")
@@ -695,6 +709,14 @@ private fun LookPage(ui: UiState) {
                 prefs.statusBarDynamic = it
                 Browser.host?.applySystemBars()
                 changed()
+            }
+            if (statusDynamic) {
+                Toggle("Show on scroll up", "Also comes back when you scroll up a little anywhere on a page, to glance at the time; scrolling down hides it again.", statusScrollUp) {
+                    statusScrollUp = it
+                    prefs.statusOnScrollUp = it
+                    Browser.host?.applySystemBars()
+                    changed()
+                }
             }
         }
     }

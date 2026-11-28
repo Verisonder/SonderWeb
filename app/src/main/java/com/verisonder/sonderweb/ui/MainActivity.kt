@@ -494,7 +494,8 @@ class MainActivity : ComponentActivity(), Browser.Host {
         val prefs = Browser.prefs
         // Dynamic: only while the page is at its top, or on the start page.
         val cur = Browser.current
-        val atTop = cur == null || cur.isBlank || cur.atTop
+        val atTop = cur == null || cur.isBlank || cur.atTop ||
+            (prefs.statusOnScrollUp && com.verisonder.sonderweb.browser.Bar.scrolledUp)
         val hiddenOnStart = onStartPage && !prefs.startStatusBar
         if (prefs.showStatusBar && !hideNavigation && !hiddenOnStart && (!prefs.statusBarDynamic || atTop)) {
             c.show(WindowInsetsCompat.Type.statusBars())

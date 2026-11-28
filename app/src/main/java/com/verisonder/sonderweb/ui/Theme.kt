@@ -132,11 +132,12 @@ fun isDark(theme: Int): Boolean = when (theme) {
     else -> isSystemInDarkTheme()
 }
 
-/** The look for Settings › Appearance › Theme (0 system, 1 light, 2 dark, 3 OLED black). */
+/** The look for Settings › Appearance › Theme (0 system, 1 light, 2 dark); dark on pure black
+ *  with Pure black on, also when dark comes from the phone's dark mode. */
 @Composable
-fun paletteFor(theme: Int): Palette = when {
+fun paletteFor(theme: Int, pureBlack: Boolean): Palette = when {
     theme == 3 -> OledPalette
-    isDark(theme) -> DarkPalette
+    isDark(theme) -> if (pureBlack) OledPalette else DarkPalette
     else -> LightPalette
 }
 

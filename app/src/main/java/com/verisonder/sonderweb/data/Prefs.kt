@@ -325,6 +325,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("swipe_tabs", false)
         set(v) = sp.edit().putBoolean("swipe_tabs", v).apply()
 
+    /** Hide while scrolling: the status bar comes back on a small scroll up, not only at the top. */
+    var statusOnScrollUp: Boolean
+        get() = sp.getBoolean("status_scroll_up", false)
+        set(v) = sp.edit().putBoolean("status_scroll_up", v).apply()
+
     /** The tab list as a list of rows instead of the grid of cards. */
     var tabsAsList: Boolean
         get() = sp.getBoolean("tabs_list", false)
@@ -389,10 +394,15 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("suggest_bookmarks", true)
         set(v) = sp.edit().putBoolean("suggest_bookmarks", v).apply()
 
-    /** 0 = follow the system, 1 = light, 2 = dark, 3 = OLED (dark on pure black). */
+    /** 0 = follow the system, 1 = light, 2 = dark. (3, OLED in 5.6.2, now reads as dark + [pureBlack].) */
     var theme: Int
-        get() = sp.getInt("theme", 0)
+        get() = sp.getInt("theme", 0).let { if (it == 3) 2 else it }
         set(v) = sp.edit().putInt("theme", v).apply()
+
+    /** Whenever SonderWeb is dark (chosen, or the phone's dark mode): pure black (OLED). */
+    var pureBlack: Boolean
+        get() = sp.getBoolean("pure_black", sp.getInt("theme", 0) == 3)
+        set(v) = sp.edit().putBoolean("pure_black", v).apply()
 
     /** Addresses of the normal (not private) tabs, to reopen next launch. */
     var savedTabs: List<String>

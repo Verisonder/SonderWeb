@@ -46,8 +46,27 @@ object Bar {
         hidden = m == BUTTON
     }
 
+    /**
+     * Settings › Appearance › Show on scroll up: you scrolled up a little (or are at the top), so
+     * the phone's status bar shows; scrolling down hides it again. Whatever the bar does.
+     */
+    var scrolledUp by mutableStateOf(true)
+        private set
+    private var upTravel = 0
+
     fun onScroll(tab: Tab, y: Int) {
         val prev = lastY.put(tab.id, y) ?: y
+        if (tab === Browser.current) {
+            val d = y - prev
+            if (y <= 0) {
+                upTravel = 0
+                scrolledUp = true
+            } else if (d != 0) {
+                upTravel = if ((d > 0) == (upTravel > 0)) upTravel + d else d
+                if (upTravel > THRESHOLD) scrolledUp = false
+                if (upTravel < -THRESHOLD) scrolledUp = true
+            }
+        }
         if (tab !== Browser.current || mode == ALWAYS || down) return
         if (y <= 0) {
             // Back at the top of the page: the whole bar returns (in button mode only when you
@@ -66,6 +85,8 @@ object Bar {
     /** Automatic reasons to bring the bar back (top of page, new page, other tab): slide mode only. */
     fun show() {
         travel = 0
+        upTravel = 0
+        scrolledUp = true
         if (mode == SLIDE && !down) hidden = false
     }
 

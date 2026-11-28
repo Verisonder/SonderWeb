@@ -90,8 +90,9 @@ class WidgetSettingsActivity : ComponentActivity() {
         setResult(Activity.RESULT_CANCELED, result())
         val start = WidgetLook.load(this, widgetId)
         val theme = Prefs(this).theme
+        val pureBlack = Prefs(this).pureBlack
         setContent {
-            SonderTheme(paletteFor(theme)) {
+            SonderTheme(paletteFor(theme, pureBlack)) {
                 WidgetSettings(start, onCancel = { finish() }, onSave = ::save)
             }
         }

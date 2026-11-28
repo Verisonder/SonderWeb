@@ -161,7 +161,7 @@ fun BrowserScreen(activity: MainActivity) {
     val tab = Browser.current
     // Reading themeVersion makes a theme change in Settings recompose this screen.
     val theme = ui.themeVersion.let { Browser.prefs.theme }
-    val base = paletteFor(theme)
+    val base = paletteFor(theme, ui.themeVersion.let { Browser.prefs.pureBlack })
     val palette = if (tab?.isPrivate == true) PrivatePalette else base
 
     // Status/navigation bar icons follow the bar colour.
@@ -246,10 +246,13 @@ fun BrowserScreen(activity: MainActivity) {
         dynamicStatus -> maxOf(WindowInsets.displayCutout.getTop(density), statusTop)
         else -> WindowInsets.displayCutout.getTop(density)
     }
-    val pageAtTop = tab?.atTop != false || (dynamicStatus && tab?.isBlank == true)
-    LaunchedEffect(dynamicStatus, tab) {
+    // Settings › Appearance › Show on scroll up: the status bar (and its strip) also come back
+    // after a small scroll up anywhere on the page.
+    val onScrollUp = dynamicStatus && remember(ui.themeVersion) { Browser.prefs.statusOnScrollUp }
+    val pageAtTop = tab?.atTop != false || (dynamicStatus && tab?.isBlank == true) || (onScrollUp && Bar.scrolledUp)
+    LaunchedEffect(dynamicStatus, onScrollUp, tab) {
         if (!dynamicStatus) return@LaunchedEffect
-        androidx.compose.runtime.snapshotFlow { tab == null || tab.isBlank || tab.atTop }
+        androidx.compose.runtime.snapshotFlow { tab == null || tab.isBlank || tab.atTop || (onScrollUp && Bar.scrolledUp) }
             .collect { Browser.host?.applySystemBars() }
     }
     val safeBottom = if (activity.fullView) 0 else WindowInsets.navigationBars.getBottom(density)
@@ -622,7 +625,25 @@ private fun BoxScope.BarArea(
                         alpha = (1f - m * 1.6f).coerceIn(0f, 1f)
                     },
             ) {
-                SwipeToCompact(!ui.editing && !ui.finding && hideMode != Bar.ALWAYS) { Scaled(barScale) { AddressBar(ui, tab, barTop) } }
+                // Settings › Tabs › Swipe up for tabs works with this bar too (it has no swipe-away).
+                val swipeTabs = !barTop && !ui.editing && !ui.finding && remember(ui.themeVersion, ui.panel) { Browser.prefs.swipeUpTabs }
+                val lift = remember { androidx.compose.animation.core.Animatable(0f) }
+                SwipeDownToHide(
+                    enabled = false,
+                    pull = lift,
+                    onSwipeUp = if (swipeTabs) {
+                        {
+                            tab?.let { Delegates.capture(it) }
+                            ui.panel = Panel.Tabs
+                        }
+                    } else {
+                        null
+                    },
+                ) {
+                    Box(Modifier.graphicsLayer { translationY = lift.value }) {
+                        SwipeToCompact(!ui.editing && !ui.finding && hideMode != Bar.ALWAYS) { Scaled(barScale) { AddressBar(ui, tab, barTop) } }
+                    }
+                }
             }
         }
         if (buttonShown) {
