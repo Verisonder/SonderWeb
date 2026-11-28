@@ -52,6 +52,8 @@ object WeatherCodes {
             in 12..17 -> "Good afternoon"
             else -> "Good evening"
         }
-        return if (name.isBlank()) part else "$part, ${name.trim()}"
+        // The name's words are joined by no-break spaces: a long greeting wraps before the name,
+        // never between its words.
+        return if (name.isBlank()) part else "$part, " + name.trim().replace(Regex("\\s+"), "\u00A0")
     }
 }

@@ -19,6 +19,7 @@ class WeatherCodesTest {
 
     @Test fun greeting() {
         assertEquals("Good afternoon, SondeR", WeatherCodes.greeting(17, "SondeR "))
+        assertEquals("Good afternoon, Nidal\u00A0Akhrif", WeatherCodes.greeting(17, " Nidal  Akhrif"))
         assertEquals("Good morning", WeatherCodes.greeting(5, ""))
         assertEquals("Good evening", WeatherCodes.greeting(23, ""))
         assertEquals("Good evening", WeatherCodes.greeting(2, ""))
