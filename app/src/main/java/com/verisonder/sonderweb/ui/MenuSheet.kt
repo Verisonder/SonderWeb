@@ -25,6 +25,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.Bookmark
@@ -67,7 +75,8 @@ import com.verisonder.sonderweb.browser.Ublock
 import com.verisonder.sonderweb.core.UrlText
 import com.verisonder.sonderweb.data.Shortcut
 
-/** The ⋮ menu, Brave-style: a big rounded card, a plain list with icons, page actions as round buttons. */
+/** The ⋮ menu, Brave-style: a big rounded card, a plain list with icons, page actions as round
+ *  buttons. Settings › Tabs › Grouped menu: a sheet from the bottom like Firefox's instead. */
 @Composable
 fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean) {
     val p = LocalPalette.current
@@ -79,9 +88,138 @@ fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean) {
         mutableStateOf(web && Browser.prefs.shortcuts.any { UrlText.host(it.url) == host })
     }
     val close = { ui.menu = false }
+    // The star: this site on the start page (or off it).
+    val togglePinned = {
+        val list = Browser.prefs.shortcuts
+        if (pinned) {
+            Browser.prefs.shortcuts = list.filter { UrlText.host(it.url) != host }
+            Browser.host?.toast("Removed from the start page")
+        } else {
+            Browser.prefs.shortcuts = list + Shortcut(tab.url, tab.title.take(24).ifBlank { host })
+            Browser.host?.toast("Added to the start page")
+        }
+        pinned = !pinned
+    }
+
+    // What the menu offers, once; drawn as a list, or grouped like Firefox's menu.
+    val nav = buildList {
+        // Private tabs stay apart: no way into your normal history, downloads or bookmarks from here.
+        if (!tab.isPrivate) {
+            add(MenuOption("History", Icons.Outlined.History) { ui.panel = Panel.History; close() })
+            add(MenuOption("Downloads", Icons.Outlined.Download) { ui.panel = Panel.Downloads; close() })
+            add(MenuOption("Bookmarks", Icons.Outlined.Collections) { ui.panel = Panel.Bookmarks; close() })
+        }
+    }
+    val page = buildList {
+        if (!web) return@buildList
+        add(MenuOption("Find in page", Icons.Outlined.FindInPage) {
+            ui.findQuery = ""
+            ui.findResult = ""
+            ui.finding = true
+            close()
+        })
+        // A video is playing: put it in the small window right away.
+        if (tab.videoPlaying || tab.mediaPlaying) {
+            add(MenuOption("Picture-in-picture", Icons.Outlined.PictureInPictureAlt) {
+                close()
+                if (Browser.host?.enterPip() != true) {
+                    Browser.host?.toast("Picture-in-picture is off for SonderWeb in the phone's settings")
+                }
+            })
+        }
+        add(MenuOption(if (tab.translatedTo != null) "Show original" else "Translate page", Icons.Outlined.Translate) {
+            Translate.toggle(tab)
+            close()
+        })
+        if (!tab.isPrivate) {
+            add(MenuOption(
+                if (bookmarked) "Remove bookmark" else "Add bookmark",
+                if (bookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+            ) {
+                if (bookmarked) {
+                    Browser.marks.removeBookmark(tab.url)
+                    Browser.host?.toast("Bookmark removed")
+                } else {
+                    Browser.marks.addBookmark(tab.url, tab.title)
+                    Browser.host?.toast("Bookmarked")
+                }
+                bookmarked = !bookmarked
+                close()
+            })
+        }
+        // Firefox Sync (SonderWeb Sync, signed in): open this page on another of your devices.
+        if (!tab.isPrivate && com.verisonder.sonderweb.sync.FxSync.signedIn) {
+            add(MenuOption("Send to device", Icons.Outlined.Devices) {
+                ui.sendTab = tab.title to tab.url
+                close()
+            })
+        }
+        add(MenuOption("Desktop site", Icons.Outlined.Computer, toggle = tab.desktop) { Browser.setDesktop(tab, !tab.desktop) })
+        // Like Brave's "Shred site data" (private tabs forget everything anyway).
+        if (!tab.isPrivate) {
+            add(MenuOption("Shred site data", ShredIcon) {
+                ui.shred = Browser.siteOf(tab.url)
+                close()
+            })
+        }
+    }
+    val extensions = MenuOption("Extensions", Icons.Outlined.Extension) { ui.panel = Panel.Extensions; close() }
+    val app = buildList {
+        add(MenuOption("Settings", Icons.Outlined.Settings, dot = com.verisonder.sonderweb.data.AppUpdate.available != null) {
+            ui.panel = Panel.Settings
+            close()
+        })
+        // Settings › Tabs › Exit in the menu: closes the app, your tabs stay saved.
+        if (Browser.prefs.menuExit) {
+            add(MenuOption("Exit", Icons.AutoMirrored.Outlined.Logout) {
+                close()
+                Browser.saveTabs()
+                (ctx as? android.app.Activity)?.finishAndRemoveTask()
+            })
+        }
+    }
+
 
     // The menu keeps its normal size however big the bar is.
     Unscaled {
+        if (remember(ui.menu) { Browser.prefs.menuGrid }) {
+            GroupedSheet(expanded = ui.menu, onDismiss = close) {
+                CardGroup(
+                    buildList {
+                        if (web && !tab.isPrivate) {
+                            add(MenuOption(if (pinned) "Remove from start page" else "Add to start page", if (pinned) Icons.Outlined.Star else Icons.Outlined.StarBorder) { togglePinned() })
+                        }
+                        addAll(page)
+                    },
+                )
+                SideBySide(nav + extensions)
+                CardGroup(app)
+                // Back, Forward, Share, Refresh: icon over name, like Firefox's.
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+                    BottomAction(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tab.canGoBack) {
+                        tab.session.goBack()
+                        close()
+                    }
+                    BottomAction(Icons.AutoMirrored.Outlined.ArrowForward, "Forward", tab.canGoForward) {
+                        tab.session.goForward()
+                        close()
+                    }
+                    BottomAction(Icons.Outlined.Share, "Share", web) {
+                        Browser.host?.share(tab.url, tab.title)
+                        close()
+                    }
+                    BottomAction(
+                        if (tab.loading) Icons.Outlined.Close else Icons.Outlined.Refresh,
+                        if (tab.loading) "Stop" else "Refresh",
+                        !tab.isBlank,
+                    ) {
+                        if (tab.loading) tab.session.stop() else Browser.refresh(tab)
+                        close()
+                    }
+                }
+            }
+            return@Unscaled
+        }
         MenuPopup(expanded = ui.menu, top = top, onDismiss = close) {
             val actions: @Composable () -> Unit = {
                 Row(
@@ -98,17 +236,7 @@ fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean) {
                         if (pinned) "Remove from start page" else "Add to start page",
                         web && !tab.isPrivate,
                         tint = if (pinned) p.accent else null,
-                    ) {
-                        val list = Browser.prefs.shortcuts
-                        if (pinned) {
-                            Browser.prefs.shortcuts = list.filter { UrlText.host(it.url) != host }
-                            Browser.host?.toast("Removed from the start page")
-                        } else {
-                            Browser.prefs.shortcuts = list + Shortcut(tab.url, tab.title.take(24).ifBlank { host })
-                            Browser.host?.toast("Added to the start page")
-                        }
-                        pinned = !pinned
-                    }
+                    ) { togglePinned() }
                     RoundAction(Icons.Outlined.Share, "Share", web) {
                         Browser.host?.share(tab.url, tab.title)
                         close()
@@ -129,102 +257,14 @@ fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean) {
             } else {
                 Spacer(Modifier.height(6.dp))
             }
-
-            // What the menu offers, once; drawn as a list, or grouped like Firefox's menu.
-            val nav = buildList {
-                // Private tabs stay apart: no way into your normal history, downloads or bookmarks from here.
-                if (!tab.isPrivate) {
-                    add(MenuOption("History", Icons.Outlined.History) { ui.panel = Panel.History; close() })
-                    add(MenuOption("Downloads", Icons.Outlined.Download) { ui.panel = Panel.Downloads; close() })
-                    add(MenuOption("Bookmarks", Icons.Outlined.Collections) { ui.panel = Panel.Bookmarks; close() })
-                }
+            nav.forEach { ListOption(it) }
+            if (page.isNotEmpty()) {
+                if (nav.isNotEmpty()) Divider()
+                page.forEach { ListOption(it) }
             }
-            val page = buildList {
-                if (!web) return@buildList
-                add(MenuOption("Find in page", Icons.Outlined.FindInPage) {
-                    ui.findQuery = ""
-                    ui.findResult = ""
-                    ui.finding = true
-                    close()
-                })
-                // A video is playing: put it in the small window right away.
-                if (tab.videoPlaying || tab.mediaPlaying) {
-                    add(MenuOption("Picture-in-picture", Icons.Outlined.PictureInPictureAlt) {
-                        close()
-                        if (Browser.host?.enterPip() != true) {
-                            Browser.host?.toast("Picture-in-picture is off for SonderWeb in the phone's settings")
-                        }
-                    })
-                }
-                add(MenuOption(if (tab.translatedTo != null) "Show original" else "Translate page", Icons.Outlined.Translate) {
-                    Translate.toggle(tab)
-                    close()
-                })
-                if (!tab.isPrivate) {
-                    add(MenuOption(
-                        if (bookmarked) "Remove bookmark" else "Add bookmark",
-                        if (bookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
-                    ) {
-                        if (bookmarked) {
-                            Browser.marks.removeBookmark(tab.url)
-                            Browser.host?.toast("Bookmark removed")
-                        } else {
-                            Browser.marks.addBookmark(tab.url, tab.title)
-                            Browser.host?.toast("Bookmarked")
-                        }
-                        bookmarked = !bookmarked
-                        close()
-                    })
-                }
-                // Firefox Sync (SonderWeb Sync, signed in): open this page on another of your devices.
-                if (!tab.isPrivate && com.verisonder.sonderweb.sync.FxSync.signedIn) {
-                    add(MenuOption("Send to device", Icons.Outlined.Devices) {
-                        ui.sendTab = tab.title to tab.url
-                        close()
-                    })
-                }
-                add(MenuOption("Desktop site", Icons.Outlined.Computer, toggle = tab.desktop) { Browser.setDesktop(tab, !tab.desktop) })
-                // Like Brave's "Shred site data" (private tabs forget everything anyway).
-                if (!tab.isPrivate) {
-                    add(MenuOption("Shred site data", ShredIcon) {
-                        ui.shred = Browser.siteOf(tab.url)
-                        close()
-                    })
-                }
-            }
-            val extensions = MenuOption("Extensions", Icons.Outlined.Extension) { ui.panel = Panel.Extensions; close() }
-            val app = buildList {
-                add(MenuOption("Settings", Icons.Outlined.Settings, dot = com.verisonder.sonderweb.data.AppUpdate.available != null) {
-                    ui.panel = Panel.Settings
-                    close()
-                })
-                // Settings › Tabs › Exit in the menu: closes the app, your tabs stay saved.
-                if (Browser.prefs.menuExit) {
-                    add(MenuOption("Exit", Icons.AutoMirrored.Outlined.Logout) {
-                        close()
-                        Browser.saveTabs()
-                        (ctx as? android.app.Activity)?.finishAndRemoveTask()
-                    })
-                }
-            }
-
-            if (remember(ui.menu) { Browser.prefs.menuGrid }) {
-                // Settings › Tabs › Grouped menu, like Firefox's: the page's options in a rounded
-                // group, then History · Downloads · Bookmarks · Extensions side by side, then Settings.
-                if (page.isNotEmpty()) CardGroup(page)
-                SideBySide(nav + extensions)
-                CardGroup(app)
-                Spacer(Modifier.height(4.dp))
-            } else {
-                nav.forEach { ListOption(it) }
-                if (page.isNotEmpty()) {
-                    if (nav.isNotEmpty()) Divider()
-                    page.forEach { ListOption(it) }
-                }
-                Divider()
-                ListOption(extensions)
-                app.forEach { ListOption(it) }
-            }
+            Divider()
+            ListOption(extensions)
+            app.forEach { ListOption(it) }
             if (!top) actions()
         }
     }
@@ -233,6 +273,118 @@ fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean) {
 @Composable
 private fun Divider() {
     HorizontalDivider(color = LocalPalette.current.line, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+}
+
+/**
+ * Settings › Tabs › Grouped menu: the menu as a sheet from the bottom, across the screen, like
+ * Firefox's. The page behind dims a little; tap it, swipe the sheet down or press back to close.
+ */
+@Composable
+private fun GroupedSheet(expanded: Boolean, onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val state = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+    state.targetState = expanded
+    if (!state.currentState && !state.targetState && state.isIdle) return
+    val p = LocalPalette.current
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    // Read here: a popup window doesn't get the screen's insets itself.
+    val navBottom = with(d) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val maxH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - 72.dp
+    val drag = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(expanded) { if (expanded) drag.snapTo(0f) }
+    // The popup covers the whole window (it's opened from the small ⋮ button, so it isn't placed
+    // relative to it): the dim layer behind, the sheet at the bottom.
+    val wholeWindow = remember {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect,
+                windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                popupContentSize: androidx.compose.ui.unit.IntSize,
+            ) = androidx.compose.ui.unit.IntOffset(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0))
+        }
+    }
+    androidx.compose.ui.window.Popup(
+        popupPositionProvider = wholeWindow,
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true, clippingEnabled = false),
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            androidx.compose.animation.AnimatedVisibility(
+                visibleState = state,
+                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)),
+                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f))
+                        .clickable(interactionSource = null, indication = null) { onDismiss() },
+                )
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visibleState = state,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.spring(dampingRatio = 0.88f, stiffness = 520f)) { it },
+                exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(200)) { it },
+            ) {
+                androidx.compose.foundation.layout.Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = maxH)
+                        .graphicsLayer { translationY = drag.value }
+                        .shadow(16.dp, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                        .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                        .background(p.bg)
+                        .clickable(interactionSource = null, indication = null) { }
+                        .padding(bottom = navBottom + 4.dp),
+                ) {
+                    // The handle: drag the sheet down to close it.
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .pointerInput(Unit) {
+                                androidx.compose.foundation.gestures.detectVerticalDragGestures(
+                                    onDragEnd = {
+                                        if (drag.value > 120.dp.toPx()) onDismiss() else scope.launch { drag.animateTo(0f) }
+                                    },
+                                ) { change, amount ->
+                                    change.consume()
+                                    scope.launch { drag.snapTo((drag.value + amount).coerceAtLeast(0f)) }
+                                }
+                            }
+                            .padding(top = 10.dp, bottom = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(Modifier.size(width = 36.dp, height = 4.dp).clip(CircleShape).background(p.line))
+                    }
+                    androidx.compose.foundation.layout.Column(
+                        Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                        content = content,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Back, Forward, Share, Refresh at the foot of the grouped menu: icon over name. */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.BottomAction(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    androidx.compose.foundation.layout.Column(
+        Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 10.dp)
+            .alpha(if (enabled) 1f else 0.4f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, label, tint = p.text, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.height(6.dp))
+        Text(label, color = p.text, fontSize = 13.sp, maxLines = 1)
+    }
 }
 
 /** One option of the menu. [toggle]: an on/off option (Desktop site), null for a plain action. */
@@ -305,25 +457,25 @@ private fun CardGroup(options: List<MenuOption>) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .height(58.dp)
                     .clip(piece(i == 0, i == options.lastIndex, vertical = true))
                     .background(p.field)
                     .clickable(onClick = o.onClick)
-                    .padding(start = 16.dp, end = 10.dp),
+                    .padding(start = 20.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(o.icon, null, tint = p.mute, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(14.dp))
-                Text(o.label, color = p.text, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                Icon(o.icon, null, tint = p.text, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(18.dp))
+                Text(o.label, color = p.text, fontSize = 16.sp, maxLines = 1, modifier = Modifier.weight(1f))
                 if (o.dot) UpdateDot(Modifier.padding(end = 8.dp))
                 o.toggle?.let { on ->
                     Box(
                         Modifier
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (on) p.accent else p.card)
-                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                            .background(if (on) p.accent else p.bg)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                     ) {
-                        Text(if (on) "On" else "Off", color = if (on) p.onAccent else p.text, fontSize = 13.sp)
+                        Text(if (on) "On" else "Off", color = if (on) p.onAccent else p.text, fontSize = 14.sp)
                     }
                 }
             }
@@ -344,16 +496,16 @@ private fun SideBySide(options: List<MenuOption>) {
             androidx.compose.foundation.layout.Column(
                 Modifier
                     .weight(1f)
-                    .height(58.dp)
+                    .height(76.dp)
                     .clip(piece(i == 0, i == options.lastIndex, vertical = false))
                     .background(p.field)
                     .clickable(onClick = o.onClick),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Icon(o.icon, null, tint = p.text, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.height(4.dp))
-                Text(o.label, color = p.mute, fontSize = 11.sp, maxLines = 1, softWrap = false)
+                Icon(o.icon, null, tint = p.text, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.height(6.dp))
+                Text(o.label, color = p.text, fontSize = 13.sp, maxLines = 1, softWrap = false)
             }
         }
     }
