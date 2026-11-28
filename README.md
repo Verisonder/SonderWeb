@@ -29,6 +29,8 @@ Nothing is sent to any SonderWeb server, because there isn't one.
 
 ## SonderCircle — circle to search
 
+**A more private circle to search.** The screenshot stays on your phone; only what you circle or pick is sent, and only to the search engine you choose. No Google account needed.
+
 **SonderCircle** is a small companion app that brings *circle to search* to any Android phone, with SonderWeb doing the searching. It comes in every release as `SonderCircle-x.y.z.apk`, or install it from SonderWeb's Settings › SonderCircle.
 
 - **Open it from anywhere:** its Quick Settings tile, its app icon, or as your phone's assistant (hold home or power, where the phone lets you choose one).
