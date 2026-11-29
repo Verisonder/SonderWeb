@@ -182,8 +182,8 @@ fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean) {
             })
         }
     }
-    // Jump to the page's bottom or top (#26): two halves of one row, under Settings.
-    val jumps = if (web) {
+    // Settings › Tabs › Jump to bottom or top: two halves of one row, under Settings.
+    val jumps = if (web && remember(ui.menu) { Browser.prefs.menuJump }) {
         listOf(
             MenuOption("Bottom", Icons.Outlined.VerticalAlignBottom) {
                 close()

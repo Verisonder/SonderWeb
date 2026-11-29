@@ -320,6 +320,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("menu_grid", false)
         set(v) = sp.edit().putBoolean("menu_grid", v).apply()
 
+    /** Bottom | Top in the ⋮ menu, under Settings: jump to the page's bottom or top. */
+    var menuJump: Boolean
+        get() = sp.getBoolean("menu_jump", false)
+        set(v) = sp.edit().putBoolean("menu_jump", v).apply()
+
     /** Hold the address and let go without sliding onto the "+": the page's link is copied. */
     var holdToCopy: Boolean
         get() = sp.getBoolean("hold_copy", false)

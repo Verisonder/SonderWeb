@@ -155,6 +155,8 @@ private val index: List<Pair<String, Page>> = (
     "Search field" to Page.Start,
     "Exit button" to Page.Tabs,
     "Hold the address to copy" to Page.Tabs,
+    "Jump to bottom or top" to Page.Tabs,
+    "Scroll to top" to Page.Tabs,
     "Copy link" to Page.Tabs,
     "Tab list layout" to Page.Tabs,
     "List view" to Page.Tabs,
@@ -949,6 +951,7 @@ private fun TabsPage() {
     var grid by remember { mutableStateOf(prefs.menuGrid) }
     var swipeTabs by remember { mutableStateOf(prefs.swipeUpTabs) }
     var holdCopy by remember { mutableStateOf(prefs.holdToCopy) }
+    var jump by remember { mutableStateOf(prefs.menuJump) }
     Group {
         Toggle("Hold the address to copy", "Hold the address and let go to copy the page's link. Slide onto the + that pops out for a new tab, as before.", holdCopy) {
             holdCopy = it
@@ -961,6 +964,10 @@ private fun TabsPage() {
         Toggle("Grouped menu", "The ⋮ menu in rounded groups, like Firefox's: History, Downloads, Bookmarks and Extensions side by side.", grid) {
             grid = it
             prefs.menuGrid = it
+        }
+        Toggle("Jump to bottom or top", "Bottom and Top under Settings in the ⋮ menu take you to the end or the start of the page.", jump) {
+            jump = it
+            prefs.menuJump = it
         }
         Toggle("Exit button", "Exit at the end of the ⋮ menu closes the app. Your tabs are kept.", exit) {
             exit = it
