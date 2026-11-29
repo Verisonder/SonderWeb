@@ -27,6 +27,7 @@ import mozilla.appservices.fxaclient.FxaEvent
 import mozilla.appservices.fxaclient.FxaServer
 import mozilla.appservices.fxaclient.FxaState
 import mozilla.appservices.logins.DatabaseLoginsStorage
+import mozilla.appservices.logins.LoginEntry
 import mozilla.appservices.remotetabs.RemoteTabRecord
 import mozilla.appservices.remotetabs.TabsStore
 import mozilla.appservices.sync15.DeviceType
@@ -1085,6 +1086,71 @@ object FxSync {
                 .sortedBy { it.site }
             ui { done(all) }
         }
+    }
+
+    /**
+     * Saves a password typed in Settings (on your other devices too, at the next sync): [id] edits
+     * that one (its site stays as it is), null adds a new one for [site]. [done] gets null once
+     * saved, or why it couldn't be, on the main thread.
+     */
+    fun savePassword(id: String?, site: String, username: String, password: String, done: (String?) -> Unit) {
+        if (!enabled) {
+            done("Firefox Sync is off")
+            return
+        }
+        withStore { store ->
+            val error = runCatching {
+                if (id != null) {
+                    val old = store.get(id) ?: throw IllegalStateException("This password isn't saved any more")
+                    store.update(
+                        id,
+                        LoginEntry(
+                            origin = old.origin,
+                            httpRealm = old.httpRealm,
+                            formActionOrigin = old.formActionOrigin,
+                            usernameField = old.usernameField,
+                            passwordField = old.passwordField,
+                            password = password,
+                            username = username,
+                        ),
+                    )
+                } else {
+                    val origin = originOf(site) ?: throw IllegalArgumentException("Type the site's address, like example.com")
+                    store.add(
+                        LoginEntry(
+                            origin = origin,
+                            httpRealm = null,
+                            formActionOrigin = origin,
+                            usernameField = "",
+                            passwordField = "",
+                            password = password,
+                            username = username,
+                        ),
+                    )
+                }
+            }.exceptionOrNull()
+            countPasswords()
+            val why = when {
+                error == null -> null
+                error is IllegalArgumentException || error is IllegalStateException -> error.message
+                else -> "Couldn't save it. It may already be saved for this site and username."
+            }
+            ui {
+                done(why)
+                if (why == null) sync(user = false)
+            }
+        }
+    }
+
+    /** "example.com", "https://example.com/login"… as an origin ("https://example.com"), or null. */
+    private fun originOf(site: String): String? {
+        val t = site.trim()
+        if (t.isEmpty() || t.contains(' ')) return null
+        val uri = runCatching { android.net.Uri.parse(if (t.contains("://")) t else "https://$t") }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase()?.takeIf { it == "https" || it == "http" } ?: return null
+        val host = uri.host?.lowercase()?.takeIf { it.contains('.') || it == "localhost" } ?: return null
+        val port = if (uri.port > 0) ":" + uri.port else ""
+        return "$scheme://$host$port"
     }
 
     /** Deletes a saved password (on your other devices too, at the next sync). */

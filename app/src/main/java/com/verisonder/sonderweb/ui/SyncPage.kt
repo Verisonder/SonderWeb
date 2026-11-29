@@ -23,6 +23,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -398,7 +402,10 @@ private fun ActionRow(title: String, sub: String?, danger: Boolean = false, onCl
     }
 }
 
-/** The saved passwords: tap one to show its password, copy it, or delete it. */
+/**
+ * The saved passwords: search them, tap one to show its password, copy, edit or delete it, and add
+ * one yourself. Changes reach Firefox on your other devices at the next sync.
+ */
 @Composable
 private fun PasswordsDialog(onClose: () -> Unit) {
     val p = LocalPalette.current
@@ -406,6 +413,9 @@ private fun PasswordsDialog(onClose: () -> Unit) {
     var list by remember { mutableStateOf<List<SavedPassword>?>(null) }
     var shown by remember { mutableStateOf<String?>(null) }
     var version by remember { mutableStateOf(0) }
+    var query by remember { mutableStateOf("") }
+    // The password being edited, or a blank one being added (id ""); null: none.
+    var editing by remember { mutableStateOf<SavedPassword?>(null) }
     LaunchedEffect(version) { FxSync.listPasswords { list = it } }
     AlertDialog(
         onDismissRequest = onClose,
@@ -413,33 +423,52 @@ private fun PasswordsDialog(onClose: () -> Unit) {
         title = { Text("Saved passwords", color = p.text, fontSize = 18.sp) },
         text = {
             val l = list
-            when {
-                l == null -> Text("Loading…", color = p.faint)
-                l.isEmpty() -> Text("No saved passwords yet.", color = p.faint)
-                else -> LazyColumn(Modifier.heightIn(max = 440.dp)) {
-                    items(l, key = { it.id }) { login ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { shown = if (shown == login.id) null else login.id }
-                                .padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(login.site, color = p.text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(login.username.ifBlank { "(no username)" }, color = p.faint, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (shown == login.id) {
-                                    Text(login.password, color = p.text, fontSize = 14.sp, fontFamily = FontFamily.Monospace)
+            Column {
+                if (l != null && l.size > 1) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        placeholder = { Text("Search", color = p.faint) },
+                        colors = passwordFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                val q = query.trim()
+                val found = l?.filter { q.isEmpty() || it.site.contains(q, ignoreCase = true) || it.username.contains(q, ignoreCase = true) }
+                when {
+                    l == null -> Text("Loading…", color = p.faint)
+                    l.isEmpty() -> Text("No saved passwords yet.", color = p.faint)
+                    found.isNullOrEmpty() -> Text("Nothing found for \"$q\".", color = p.faint)
+                    else -> LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                        items(found.orEmpty(), key = { it.id }) { login ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { shown = if (shown == login.id) null else login.id }
+                                    .padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(login.site, color = p.text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(login.username.ifBlank { "(no username)" }, color = p.faint, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (shown == login.id) {
+                                        Text(login.password, color = p.text, fontSize = 14.sp, fontFamily = FontFamily.Monospace)
+                                    }
                                 }
-                            }
-                            IconButtonSmall(Icons.Outlined.ContentCopy, "Copy password", size = 40) {
-                                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("Password", login.password))
-                            }
-                            Spacer(Modifier.width(2.dp))
-                            IconButtonSmall(Icons.Outlined.DeleteOutline, "Delete", size = 40, tint = Color(0xFFE57373)) {
-                                FxSync.deletePassword(login.id) { version++ }
+                                if (shown == login.id) {
+                                    IconButtonSmall(Icons.Outlined.Edit, "Edit", size = 40) { editing = login }
+                                }
+                                IconButtonSmall(Icons.Outlined.ContentCopy, "Copy password", size = 40) {
+                                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("Password", login.password))
+                                }
+                                Spacer(Modifier.width(2.dp))
+                                IconButtonSmall(Icons.Outlined.DeleteOutline, "Delete", size = 40, tint = Color(0xFFE57373)) {
+                                    FxSync.deletePassword(login.id) { version++ }
+                                }
                             }
                         }
                     }
@@ -447,6 +476,100 @@ private fun PasswordsDialog(onClose: () -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = onClose) { Text("Done", color = p.accent) } },
+        dismissButton = {
+            TextButton(onClick = { editing = SavedPassword("", "", "", "") }) { Text("Add", color = p.accent) }
+        },
+    )
+    editing?.let { login ->
+        PasswordEditDialog(login, onClose = { editing = null }) {
+            editing = null
+            version++
+        }
+    }
+}
+
+@Composable
+private fun passwordFieldColors() = LocalPalette.current.let { p ->
+    OutlinedTextFieldDefaults.colors(
+        focusedTextColor = p.text,
+        unfocusedTextColor = p.text,
+        focusedBorderColor = p.accent,
+        unfocusedBorderColor = p.line,
+        cursorColor = p.accent,
+        focusedLabelColor = p.accent,
+        unfocusedLabelColor = p.mute,
+    )
+}
+
+/** Edit a saved password (its site stays), or add one (id ""): site, username, password. */
+@Composable
+private fun PasswordEditDialog(login: SavedPassword, onClose: () -> Unit, onSaved: () -> Unit) {
+    val p = LocalPalette.current
+    val adding = login.id.isEmpty()
+    var site by remember { mutableStateOf(login.site) }
+    var user by remember { mutableStateOf(login.username) }
+    var pass by remember { mutableStateOf(login.password) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = p.card,
+        title = { Text(if (adding) "Add password" else login.site, color = p.text, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column {
+                if (adding) {
+                    OutlinedTextField(
+                        value = site,
+                        onValueChange = { site = it },
+                        label = { Text("Site") },
+                        placeholder = { Text("example.com", color = p.faint) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        colors = passwordFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+                OutlinedTextField(
+                    value = user,
+                    onValueChange = { user = it },
+                    label = { Text("Username") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    colors = passwordFieldColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = pass,
+                    onValueChange = { pass = it },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace),
+                    colors = passwordFieldColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                error?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(it, color = p.danger, fontSize = 13.sp)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !saving && pass.isNotEmpty() && (!adding || site.isNotBlank()),
+                onClick = {
+                    saving = true
+                    error = null
+                    FxSync.savePassword(login.id.ifEmpty { null }, site, user.trim(), pass) { why ->
+                        saving = false
+                        if (why == null) onSaved() else error = why
+                    }
+                },
+            ) { Text("Save", color = p.accent) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel", color = p.text) } },
     )
 }
 

@@ -112,4 +112,6 @@ object FxSync {
     fun listPasswords(done: (List<SavedPassword>) -> Unit) = done(emptyList())
 
     fun deletePassword(id: String, done: () -> Unit) = done()
+
+    fun savePassword(id: String?, site: String, username: String, password: String, done: (String?) -> Unit) = done("Firefox Sync is off")
 }
