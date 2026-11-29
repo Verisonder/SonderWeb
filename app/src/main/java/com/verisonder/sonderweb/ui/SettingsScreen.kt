@@ -1894,6 +1894,46 @@ private fun ClearDataDialog(onDone: () -> Unit) {
     var cookies by remember { mutableStateOf(true) }
     var cache by remember { mutableStateOf(true) }
     var downloads by remember { mutableStateOf(false) }
+    // Clear asks once more before anything is deleted.
+    var sure by remember { mutableStateOf(false) }
+    val clear = {
+        if (hist) {
+            Browser.db.clearHistory()
+            Browser.forgetClosed()
+        }
+        if (downloads) Browser.mainDb.clearDownloads()
+        var flags = 0L
+        if (cookies) {
+            flags = flags or StorageController.ClearFlags.COOKIES or StorageController.ClearFlags.DOM_STORAGES or
+                StorageController.ClearFlags.AUTH_SESSIONS
+        }
+        if (cache) flags = flags or StorageController.ClearFlags.ALL_CACHES
+        if (flags != 0L) {
+            Browser.clearData(flags) { Browser.host?.toast("Cleared") }
+        } else {
+            Browser.host?.toast("Cleared")
+        }
+        onDone()
+    }
+    if (sure) {
+        val what = buildList {
+            if (hist) add("history")
+            if (cookies) add("cookies and site data")
+            if (cache) add("cached images and files")
+            if (downloads) add("the downloads list")
+        }
+        val list = when (what.size) {
+            1 -> what[0]
+            else -> what.dropLast(1).joinToString(", ") + " and " + what.last()
+        }
+        ConfirmDialog(
+            "Clear browsing data?",
+            "Your ${list} will be deleted. This can't be undone." + if (cookies) " You'll be signed out of sites." else "",
+            "Clear",
+            { sure = false },
+        ) { clear() }
+        return
+    }
     AlertDialog(
         onDismissRequest = onDone,
         containerColor = p.card,
@@ -1907,25 +1947,10 @@ private fun ClearDataDialog(onDone: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton({
-                if (hist) {
-                    Browser.db.clearHistory()
-                    Browser.forgetClosed()
-                }
-                if (downloads) Browser.mainDb.clearDownloads()
-                var flags = 0L
-                if (cookies) {
-                    flags = flags or StorageController.ClearFlags.COOKIES or StorageController.ClearFlags.DOM_STORAGES or
-                        StorageController.ClearFlags.AUTH_SESSIONS
-                }
-                if (cache) flags = flags or StorageController.ClearFlags.ALL_CACHES
-                if (flags != 0L) {
-                    Browser.clearData(flags) { Browser.host?.toast("Cleared") }
-                } else {
-                    Browser.host?.toast("Cleared")
-                }
-                onDone()
-            }) { Text("Clear", color = p.danger) }
+            TextButton(
+                onClick = { sure = true },
+                enabled = hist || cookies || cache || downloads,
+            ) { Text("Clear", color = if (hist || cookies || cache || downloads) p.danger else p.faint) }
         },
         dismissButton = { TextButton(onDone) { Text("Cancel", color = p.text) } },
     )
