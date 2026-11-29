@@ -1,5 +1,8 @@
 package com.verisonder.sonderweb.ui
 
+import androidx.compose.material.icons.outlined.VerticalAlignBottom
+import androidx.compose.material.icons.outlined.VerticalAlignTop
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
@@ -179,6 +182,21 @@ fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean) {
             })
         }
     }
+    // Jump to the page's bottom or top (#26): two halves of one row, under Settings.
+    val jumps = if (web) {
+        listOf(
+            MenuOption("Bottom", Icons.Outlined.VerticalAlignBottom) {
+                close()
+                runCatching { tab.session.panZoomController.scrollToBottom() }
+            },
+            MenuOption("Top", Icons.Outlined.VerticalAlignTop) {
+                close()
+                runCatching { tab.session.panZoomController.scrollToTop() }
+            },
+        )
+    } else {
+        emptyList()
+    }
 
 
     // The menu keeps its normal size however big the bar is.
@@ -196,6 +214,7 @@ fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean) {
                 )
                 SideBySide(nav + extensions)
                 CardGroup(page.filter { it.toggle != null } + app)
+                SideBySide(jumps)
                 // Back, Forward, Share, Refresh: icon over name, like Firefox's.
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
                     BottomAction(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tab.canGoBack) {
@@ -267,7 +286,34 @@ fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean) {
             Divider()
             ListOption(extensions)
             app.forEach { ListOption(it) }
+            if (jumps.isNotEmpty()) JumpRow(jumps)
             if (!top) actions()
+        }
+    }
+}
+
+/** Two options side by side in the list menu, split down the middle: left Bottom, right Top. */
+@Composable
+private fun JumpRow(options: List<MenuOption>) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().height(54.dp), verticalAlignment = Alignment.CenterVertically) {
+        options.forEachIndexed { i, o ->
+            if (i > 0) {
+                Box(Modifier.width(1.dp).height(28.dp).background(p.line))
+            }
+            Row(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clickable(onClick = o.onClick)
+                    .padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(o.icon, null, tint = p.mute, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(12.dp))
+                Text(o.label, fontSize = 16.sp, color = p.text, maxLines = 1, softWrap = false)
+            }
         }
     }
 }
