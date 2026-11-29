@@ -320,6 +320,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("menu_grid", false)
         set(v) = sp.edit().putBoolean("menu_grid", v).apply()
 
+    /** Hold the address and let go without sliding onto the "+": the page's link is copied. */
+    var holdToCopy: Boolean
+        get() = sp.getBoolean("hold_copy", false)
+        set(v) = sp.edit().putBoolean("hold_copy", v).apply()
+
     /** Swipe the bottom bar up to open the tab list (instead of putting the bar away). */
     var swipeUpTabs: Boolean
         get() = sp.getBoolean("swipe_tabs", false)

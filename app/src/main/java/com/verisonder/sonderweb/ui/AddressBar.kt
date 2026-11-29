@@ -497,13 +497,18 @@ internal suspend fun AwaitPointerEventScope.slideToNewTab(
     reach: Float,
     startY: Float,
     haptics: HapticFeedback,
+    startX: Float = 0f,
+    onStay: (() -> Unit)? = null,
     onNewTab: () -> Unit,
 ) {
     pop.holding = true
     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    // Let go where you held (not on the "+", and not slid away to cancel): onStay, if given.
+    var stayed = true
     while (true) {
         val c = awaitPointerEvent().changes.first()
         val dy = c.position.y - startY
+        if (kotlin.math.abs(dy) > reach * 0.4f || kotlin.math.abs(c.position.x - startX) > reach * 0.6f) stayed = false
         val over = if (top) dy > reach * 0.6f else dy < -reach * 0.6f
         if (over != pop.armed) {
             pop.armed = over
@@ -512,7 +517,12 @@ internal suspend fun AwaitPointerEventScope.slideToNewTab(
         c.consume()
         if (!c.pressed) break
     }
-    if (pop.armed) onNewTab()
+    if (pop.armed) {
+        onNewTab()
+    } else if (stayed && onStay != null) {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onStay()
+    }
     pop.armed = false
     pop.holding = false
 }
@@ -629,12 +639,26 @@ private fun Modifier.holdForNewTab(
                     return@awaitEachGesture
                 }
                 if (moved) return@awaitEachGesture
-                slideToNewTab(pop, top, reach, down.position.y, haptics) {
+                // Settings › Tabs › Hold the address to copy: let go without sliding and the link is copied.
+                val copy: (() -> Unit)? = if (Browser.prefs.holdToCopy) {
+                    { copyAddress() }
+                } else {
+                    null
+                }
+                slideToNewTab(pop, top, reach, down.position.y, haptics, down.position.x, copy) {
                     // Straight into typing: the home button already gives a plain start page.
                     opened(Browser.newTab(null, isPrivate = isPrivate))
                 }
             }
         }
+}
+
+/** The current page's address on the clipboard. */
+private fun copyAddress() {
+    val url = Browser.current?.url?.takeIf { it.isNotBlank() } ?: return
+    val cm = Browser.app.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+    cm.setPrimaryClip(android.content.ClipData.newPlainText("Link", url))
+    Browser.host?.toast("Link copied")
 }
 
 /** The held part of the gesture: the list pops out, slide onto a tab and let go to switch to it. */

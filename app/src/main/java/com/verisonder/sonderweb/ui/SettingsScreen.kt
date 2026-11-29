@@ -154,6 +154,8 @@ private val index: List<Pair<String, Page>> = (
     "Search button" to Page.Start,
     "Search field" to Page.Start,
     "Exit button" to Page.Tabs,
+    "Hold the address to copy" to Page.Tabs,
+    "Copy link" to Page.Tabs,
     "Tab list layout" to Page.Tabs,
     "List view" to Page.Tabs,
     "Tabs at the bottom" to Page.Tabs,
@@ -946,7 +948,12 @@ private fun TabsPage() {
     var exit by remember { mutableStateOf(prefs.menuExit) }
     var grid by remember { mutableStateOf(prefs.menuGrid) }
     var swipeTabs by remember { mutableStateOf(prefs.swipeUpTabs) }
+    var holdCopy by remember { mutableStateOf(prefs.holdToCopy) }
     Group {
+        Toggle("Hold the address to copy", "Hold the address and let go to copy the page's link. Slide onto the + that pops out for a new tab, as before.", holdCopy) {
+            holdCopy = it
+            prefs.holdToCopy = it
+        }
         Toggle("Swipe up for tabs", "Swipe the address bar up to open the tab list (bar at the bottom).", swipeTabs) {
             swipeTabs = it
             prefs.swipeUpTabs = it
