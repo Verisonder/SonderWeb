@@ -183,6 +183,11 @@ object Delegates {
 
         override fun onSecurityChange(session: GeckoSession, securityInfo: ProgressDelegate.SecurityInformation) {
             tab.secure = securityInfo.isSecure
+            tab.certIssuer = runCatching {
+                val name = securityInfo.certificate?.issuerX500Principal?.name.orEmpty()
+                (Regex("(?:^|,)O=(\"[^\"]*\"|[^,]*)").find(name) ?: Regex("(?:^|,)CN=([^,]*)").find(name))
+                    ?.groupValues?.get(1)?.trim('"', ' ')?.takeIf { it.isNotEmpty() }
+            }.getOrNull()
         }
 
         override fun onSessionStateChange(session: GeckoSession, sessionState: GeckoSession.SessionState) {

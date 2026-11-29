@@ -97,6 +97,9 @@ class UiState {
     var sheetShown by mutableStateOf(false)
     var menu by mutableStateOf(false)
 
+    /** The site panel (tap the lock in the address): connection, permissions, site data. */
+    var siteInfo by mutableStateOf(false)
+
     /** "Shred site data" asked for this site, waiting for you to confirm. */
     var shred by mutableStateOf<String?>(null)
 
@@ -560,6 +563,10 @@ fun BrowserScreen(activity: MainActivity) {
                         done()
                     }
                 }
+            }
+            if (ui.siteInfo) {
+                val t = tab
+                if (t != null && !t.isBlank) SiteSheet(ui, t) else ui.siteInfo = false
             }
             ui.shredding?.let { (bmp, site) ->
                 ShredAnimation(bmp) {

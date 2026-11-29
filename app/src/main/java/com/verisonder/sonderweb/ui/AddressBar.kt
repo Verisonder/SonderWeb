@@ -18,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -364,7 +365,23 @@ private fun Omnibox(ui: UiState, tab: Tab?, modifier: Modifier, pop: NewTabPop? 
             tab.secure -> Icons.Outlined.Lock
             else -> Icons.Outlined.Info
         }
-        Icon(icon, null, tint = p.faint, modifier = Modifier.size(16.dp))
+        if (tab != null && !tab.isBlank) {
+            // Tap the lock (or the i): the site panel. Its own tap, so the address doesn't open for
+            // typing. It keeps the icon's place; only the touch area around it is bigger.
+            Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .requiredSize(36.dp)
+                        .clip(CircleShape)
+                        .clickable { ui.siteInfo = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, "Site information", tint = p.faint, modifier = Modifier.size(16.dp))
+                }
+            }
+        } else {
+            Icon(icon, null, tint = p.faint, modifier = Modifier.size(16.dp))
+        }
         // SonderWeb Sync's VPN, while it's on (if you keep the mark).
         if (Vpn.on && Vpn.showInBar) {
             Spacer(Modifier.width(8.dp))

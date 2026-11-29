@@ -32,6 +32,9 @@ class Tab(val id: Long, val isPrivate: Boolean, val profile: String = "") {
     var canGoBack by mutableStateOf(false)
     var canGoForward by mutableStateOf(false)
     var secure by mutableStateOf(false)
+
+    /** Who vouches for the site's certificate (its issuer's organisation), for the site panel. */
+    var certIssuer: String? = null
     var desktop by mutableStateOf(false)
     var thumbnail by mutableStateOf<ImageBitmap?>(null)
 
