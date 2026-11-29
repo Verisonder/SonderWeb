@@ -164,14 +164,11 @@ fun BrowserScreen(activity: MainActivity) {
     val base = paletteFor(theme, ui.themeVersion.let { Browser.prefs.pureBlack })
     val palette = if (tab?.isPrivate == true) PrivatePalette else base
 
-    // Status/navigation bar icons follow the bar colour.
+    // Navigation bar icons follow the bar colour (status bar icons: further down, by what's under them).
     val view = LocalView.current
     SideEffect {
         val window = (view.context as Activity).window
-        WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = !palette.dark
-            isAppearanceLightNavigationBars = !palette.dark
-        }
+        WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !palette.dark
     }
 
     // Private tabs never end up in screenshots, screen recordings or the recent-apps preview.
@@ -288,6 +285,22 @@ fun BrowserScreen(activity: MainActivity) {
     }
     // While typing the bar is always fully shown, so suggestions sit right under (or over) it.
     val edgeTop by animateColorAsState(tab?.edgeTop?.let { Color(it) } ?: palette.bg, tween(220), label = "edgeTop")
+
+    // Status bar icons: over a page (status bar not taking its own space), they follow the colour
+    // of the page's top edge, so they stay readable on dark pages in a light theme and the other
+    // way round. Everywhere else (start page, panels, typing) they follow the app's colours.
+    val statusOverPage = !showStatus && !activity.fullView && tab != null && !tab.isBlank &&
+        ui.panel == Panel.None && !ui.editing
+    val pageTopColor = tab?.edgeTop
+    val darkStatusIcons = if (statusOverPage && pageTopColor != null) {
+        Color(pageTopColor).luminance() > 0.5f
+    } else {
+        !palette.dark
+    }
+    SideEffect {
+        val window = (view.context as Activity).window
+        WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = darkStatusIcons
+    }
 
     // Something open over the page (menu, panel, typing…): back closes that first.
     val overlay = (Browser.privateLocked && tab?.isPrivate == true) || activity.fullView ||
