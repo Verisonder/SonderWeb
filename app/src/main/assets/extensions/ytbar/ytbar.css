@@ -5,6 +5,13 @@ ytm-pivot-bar-renderer {
   width: auto !important;
   bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
   height: 56px !important;
+  /* YouTube adds bottom padding for the phone's gesture bar (more at times), which made the
+     pill taller with its buttons stuck at the top: keep it exactly 56 px, buttons centred. */
+  min-height: 56px !important;
+  max-height: 56px !important;
+  box-sizing: border-box !important;
+  padding: 0 !important;
+  align-items: center !important;
   border: 0 !important;
   border-radius: 28px !important;
   overflow: hidden !important;
@@ -17,4 +24,11 @@ ytm-pivot-bar-renderer {
 html:not([dark]):not([darker-dark-theme]) ytm-pivot-bar-renderer {
   background: rgba(250, 250, 252, 0.88) !important;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18), inset 0 0 0 1px rgba(0, 0, 0, 0.05) !important;
+}
+
+/* The buttons fill the pill's height, so they sit in its middle. */
+ytm-pivot-bar-renderer ytm-pivot-bar-item-renderer {
+  height: 56px !important;
+  padding-bottom: 0 !important;
+  margin-bottom: 0 !important;
 }

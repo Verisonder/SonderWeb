@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "SonderWeb YouTube bar",
-  "version": "1.0",
+  "version": "1.1",
   "description": "Gives YouTube's bottom bar SonderWeb's floating pill shape.",
   "browser_specific_settings": { "gecko": { "id": "ytbar@sonderweb" } },
   "content_scripts": [
