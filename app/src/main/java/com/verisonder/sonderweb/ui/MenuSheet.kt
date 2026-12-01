@@ -50,6 +50,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
+import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Star
@@ -74,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.verisonder.sonderweb.browser.Browser
 import com.verisonder.sonderweb.browser.Tab
+import com.verisonder.sonderweb.browser.Printing
 import com.verisonder.sonderweb.browser.Translate
 import com.verisonder.sonderweb.browser.Ublock
 import com.verisonder.sonderweb.core.UrlText
@@ -134,6 +136,11 @@ fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean) {
         add(MenuOption(if (tab.translatedTo != null) "Show original" else "Translate page", Icons.Outlined.Translate) {
             Translate.toggle(tab)
             close()
+        })
+        // Android's print screen: Save as PDF or a printer.
+        add(MenuOption("Print", Icons.Outlined.Print) {
+            close()
+            Printing.print(tab)
         })
         if (!tab.isPrivate) {
             add(MenuOption(

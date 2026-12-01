@@ -37,6 +37,7 @@ object Delegates {
             }
         })
         Translate.attach(tab)
+        Printing.attach(tab)
         BackPeek.attach(tab)
         Pip.attach(tab)
         GoogleAccount.attach(tab)
