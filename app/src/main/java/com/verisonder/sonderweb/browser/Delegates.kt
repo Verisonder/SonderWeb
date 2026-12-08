@@ -152,6 +152,7 @@ object Delegates {
             tab.atTop = true
             tab.progress = 5
             tab.url = url
+            if (tab.loginDeclined != null && tab.loginDeclined != UrlText.host(url)) tab.loginDeclined = null
             Unstick.started(tab)
         }
 
@@ -173,6 +174,8 @@ object Delegates {
                 Browser.historyOf(tab).visit(tab.url, tab.title)
             }
             capture(tab)
+            // Loaded, yet nothing on screen: the surface it draws into is stuck (see checkBlack).
+            if (tab === Browser.current) Browser.main.postDelayed({ checkBlack(tab) }, 700)
             // Pages often finish drawing their header just after loading.
             Browser.main.postDelayed({ if (Browser.current === tab) capture(tab, thumbnail = false) }, 800)
         }
@@ -245,6 +248,15 @@ object Delegates {
             element: ContentDelegate.ContextElement,
         ) {
             ContextMenu.show(tab, element)
+        }
+
+        override fun onFirstComposite(session: GeckoSession) {
+            tab.drawn = true
+        }
+
+        override fun onPaintStatusReset(session: GeckoSession) {
+            tab.drawn = false
+            watchDrawn(tab)
         }
 
         override fun onCrash(session: GeckoSession) {
@@ -420,6 +432,72 @@ object Delegates {
                 if (runCatching { isFlat(bmp) }.getOrDefault(false)) empty()
             }, { empty() })
         }.onFailure { empty() }
+    }
+
+    /** The app is on screen (not just alive in the back). */
+    private fun onScreen(): Boolean =
+        (Browser.host as? androidx.lifecycle.LifecycleOwner)?.lifecycle?.currentState
+            ?.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) == true
+
+    /**
+     * The engine threw the page's drawing away (its drawing process restarted, the view changed).
+     * It normally draws again at once. Still nothing a moment later while you're in the app: the
+     * surface is stuck black while the page keeps loading behind it, so it gets a fresh one.
+     */
+    private fun watchDrawn(tab: Tab) {
+        Browser.main.postDelayed({
+            if (!tab.drawn && Browser.current === tab && onScreen()) repairSurface(tab)
+        }, 1500)
+    }
+
+    /** Just loaded and in front, yet all black (or no picture at all): the surface is stuck. */
+    private fun checkBlack(tab: Tab) {
+        if (Browser.current !== tab || tab.covered || !onScreen() || !UrlText.isWeb(tab.url)) return
+        if (!tab.drawn) {
+            repairSurface(tab)
+            return
+        }
+        val view = Browser.host?.geckoViewFor(tab) ?: return
+        val stuck = { Browser.main.post { if (Browser.current === tab) repairSurface(tab, force = true) } }
+        runCatching {
+            view.capturePixels().accept({ bmp: Bitmap? ->
+                val black = bmp == null || bmp.width < 2 || bmp.height < 4 || runCatching {
+                    val c = bmp.getPixel(bmp.width / 2, bmp.height / 3)
+                    ((c shr 16) and 0xFF) + ((c shr 8) and 0xFF) + (c and 0xFF) <= 12 && isFlat(bmp)
+                }.getOrDefault(false)
+                if (black) stuck()
+            }, { stuck() })
+        }.onFailure { stuck() }
+    }
+
+    /**
+     * A fresh screen surface for the page, without reloading it: first the page is handed to the
+     * view again; still not drawn (or [force]) a moment later, the view gets a new surface and
+     * the page is woken. At most once every 10 s.
+     */
+    fun repairSurface(tab: Tab, force: Boolean = false, step: Int = 0) {
+        if (step == 0) {
+            val now = System.currentTimeMillis()
+            if (now - tab.repairedAt < 10_000) return
+            tab.repairedAt = now
+        }
+        val view = Browser.host?.geckoViewFor(tab) ?: return
+        if (!tab.session.isOpen || view.session !== tab.session) return
+        runCatching {
+            if (step == 0) {
+                view.releaseSession()
+                view.setSession(tab.session)
+            } else {
+                tab.session.setActive(false)
+                view.requestNewSurface()
+                view.postDelayed({ if (tab.session.isOpen && Browser.current === tab) tab.session.setActive(true) }, 80)
+            }
+        }
+        if (step == 0) {
+            view.postDelayed({
+                if (Browser.current === tab && onScreen() && (force || !tab.drawn)) repairSurface(tab, force, step = 1)
+            }, 1200)
+        }
     }
 
     /** One colour everywhere (a grid of points over the page, leaving out the part the bar covers). */

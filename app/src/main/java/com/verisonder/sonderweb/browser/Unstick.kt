@@ -9,7 +9,8 @@ import android.os.Process
  * were away (screen off, another app) and doesn't answer any more, so a refresh goes nowhere.
  * Watched just after coming back to the app and after any refresh. Still stuck after a while:
  * the page gets a fresh start; stuck again: the frozen page processes are ended, the engine
- * starts new ones and the page loads in them.
+ * starts new ones and the page loads in them. The drawing process is left alone: ending it left
+ * pages loading behind a black screen.
  */
 object Unstick {
     /** After coming back to the app, loads are watched this long. */
@@ -90,20 +91,22 @@ object Unstick {
                 // the page (and any other tab that was in them) loads again by itself.
                 tab.watchStage = 2
                 endPageProcesses()
+                // Make sure the page shows once it's back (a fresh surface if it doesn't).
+                Browser.main.postDelayed({ if (Browser.current === tab && !tab.drawn) Delegates.repairSurface(tab) }, 3000)
             }
         }
     }
 
-    /** Ends the engine's page and drawing processes (never the app itself). */
+    /** Ends the engine's page processes (never the app itself, nor the drawing process). */
     private fun endPageProcesses() {
         val am = Browser.app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val me = Process.myPid()
         val uid = Process.myUid()
         runCatching { am.runningAppProcesses }.getOrNull().orEmpty()
             .filter { p ->
-                // The engine names them ":sandboxed_tab_…<n>" and ":gpu_…".
+                // The engine names them ":sandboxed_tab_…<n>".
                 val part = p.processName.substringAfter(':', "")
-                p.pid != me && p.uid == uid && (part.contains("tab") || part.startsWith("gpu"))
+                p.pid != me && p.uid == uid && part.contains("tab")
             }
             .forEach { runCatching { Process.killProcess(it.pid) } }
     }

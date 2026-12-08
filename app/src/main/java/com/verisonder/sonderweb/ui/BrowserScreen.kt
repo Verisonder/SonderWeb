@@ -512,13 +512,16 @@ fun BrowserScreen(activity: MainActivity) {
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(bottom = if (barTop && ui.panel == Panel.None) 16.dp else 72.dp),
             ) { data ->
-                Snackbar(
-                    data,
-                    containerColor = palette.field,
-                    contentColor = palette.text,
-                    actionColor = palette.accent,
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-                )
+                // Swipe it sideways or down to put it away.
+                SwipeAway(id = data, onGone = { data.dismiss() }) {
+                    Snackbar(
+                        data,
+                        containerColor = palette.field,
+                        contentColor = palette.text,
+                        actionColor = palette.accent,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                    )
+                }
             }
 
             ContextMenu.request?.let { ContextSheet(it) }

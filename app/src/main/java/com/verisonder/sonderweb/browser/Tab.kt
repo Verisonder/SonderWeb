@@ -61,6 +61,16 @@ class Tab(val id: Long, val isPrivate: Boolean, val profile: String = "") {
     /** You refreshed: once the page has loaded, make sure it really shows on screen. */
     var checkAfterReload = false
 
+    /** The engine has drawn the page on screen since its drawing was last thrown away (see
+     *  [Delegates.repairSurface]). */
+    var drawn = true
+
+    /** When its screen surface was last repaired, so that happens at most every few seconds. */
+    var repairedAt = 0L
+
+    /** You cancelled the saved-logins list on this site: it isn't offered again until you leave it. */
+    var loginDeclined: String? = null
+
     /** A page that failed only for want of a network, loaded again by itself (see [Retry]). */
     var retryUrl: String? = null
     var retries = 0

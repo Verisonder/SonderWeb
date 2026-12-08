@@ -356,6 +356,9 @@ object Prompts {
         ): GeckoResult<PromptResponse>? {
             val options = request.options
             if (options.isEmpty() || !savesPasswords()) return GeckoResult.fromValue(request.dismiss())
+            // Cancelled once on this site: not offered again on every field you tap until you leave it.
+            val here = UrlText.host(tab.url)
+            if (here.isNotEmpty() && tab.loginDeclined == here) return GeckoResult.fromValue(request.dismiss())
             val rows = options.map { o ->
                 val v = o.value
                 v.username.ifBlank { "(no username)" } to UrlText.host(v.origin).ifEmpty { v.origin }
@@ -363,6 +366,7 @@ object Prompts {
             val r = GeckoResult<PromptResponse>()
             track(
                 PromptUi.PickLogin(tab, "Sign in as", rows) { i ->
+                    if (i == null) tab.loginDeclined = here
                     r.complete(if (i != null && i in options.indices) request.confirm(options[i]) else request.dismiss())
                 },
                 request,
