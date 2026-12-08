@@ -642,6 +642,21 @@ private fun LookPage(ui: UiState) {
         }
     }
 
+    GroupTitle("Font")
+    Group {
+        var phoneFont by remember { mutableStateOf(prefs.phoneFont) }
+        Choice("Inter", !phoneFont, "SonderWeb's own font, the same on every phone") {
+            phoneFont = false
+            prefs.phoneFont = false
+            com.verisonder.sonderweb.ui.AppFont.phone = false
+        }
+        Choice("Phone's font", phoneFont, "The font your phone uses, like Firefox") {
+            phoneFont = true
+            prefs.phoneFont = true
+            com.verisonder.sonderweb.ui.AppFont.phone = true
+        }
+    }
+
     GroupTitle("App icon")
     Group {
         val ctx = LocalContext.current

@@ -414,6 +414,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("pure_black", sp.getInt("theme", 0) == 3)
         set(v) = sp.edit().putBoolean("pure_black", v).apply()
 
+    /** Settings › Appearance › Font: the phone's own font in the app's screens instead of Inter. */
+    var phoneFont: Boolean
+        get() = sp.getBoolean("phone_font", false)
+        set(v) = sp.edit().putBoolean("phone_font", v).apply()
+
     /** Addresses of the normal (not private) tabs, to reopen next launch. */
     var savedTabs: List<String>
         get() {

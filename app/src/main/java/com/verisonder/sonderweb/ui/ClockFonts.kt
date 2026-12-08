@@ -66,7 +66,7 @@ object ClockFonts {
 
     val all: List<ClockFont> by lazy {
         listOf(
-            ClockFont("", "SonderWeb", Inter, FontWeight.ExtraLight, 88.sp, (-2).sp),
+            ClockFont("", "SonderWeb", InterFonts, FontWeight.ExtraLight, 88.sp, (-2).sp),
             ClockFont("phone", "Your phone's font", phone, FontWeight.Normal, 88.sp, (-2).sp),
             ClockFont("unbounded", "Unbounded", bundled(R.font.clock_unbounded), FontWeight.Normal, 76.sp, (-1).sp),
             ClockFont("philosopher", "Philosopher", bundled(R.font.clock_philosopher), FontWeight.Normal, 100.sp, 0.sp),

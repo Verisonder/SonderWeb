@@ -8,6 +8,9 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -19,7 +22,8 @@ import com.verisonder.sonderweb.R
 
 /**
  * Plain browser colours, close to Chromium's: grey toolbar, a rounded grey address field, one blue.
- * The app ships its own font (Inter) so it looks the same whatever font the phone uses.
+ * The app ships its own font (Inter) so it looks the same whatever font the phone uses; Settings ›
+ * Appearance › Font can switch its screens to the phone's font instead.
  */
 @Immutable
 data class Palette(
@@ -86,7 +90,8 @@ val PrivatePalette = DarkPalette.copy(
     accent = Color(0xFFC58AF9),
 )
 
-val Inter = FontFamily(
+/** Inter itself, whatever Settings › Appearance › Font says (the start page clock's own font). */
+val InterFonts = FontFamily(
     Font(R.font.inter_extralight, FontWeight.ExtraLight),
     Font(R.font.inter_light, FontWeight.Light),
     Font(R.font.inter_regular, FontWeight.Normal),
@@ -94,6 +99,15 @@ val Inter = FontFamily(
     Font(R.font.inter_semibold, FontWeight.SemiBold),
     Font(R.font.inter_semibold, FontWeight.Bold),
 )
+
+/** Settings › Appearance › Font: the phone's own font in the app's screens instead of Inter. */
+object AppFont {
+    var phone by mutableStateOf(runCatching { com.verisonder.sonderweb.browser.Browser.prefs.phoneFont }.getOrDefault(false))
+}
+
+/** The font of the app's own screens: Inter, or the phone's font (see [AppFont]). */
+val Inter: FontFamily
+    get() = if (AppFont.phone) FontFamily.Default else InterFonts
 
 /** Text centred in its line box, so short labels sit in the middle of what holds them. */
 val Centered = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)
