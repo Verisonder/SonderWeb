@@ -90,9 +90,9 @@ class Prefs(context: Context) {
 
     fun engine(): SearchEngine = SearchEngines.resolve(searchEngineId, customSearch)
 
-    /** Firefox tracking protection on top of uBlock Origin: false = standard, true = strict. */
+    /** Firefox tracking protection on top of uBlock Origin: false = standard (default; strict breaks Cloudflare checks), true = strict. */
     var strictTracking: Boolean
-        get() = sp.getBoolean("strict", true)
+        get() = sp.getBoolean("strict", false)
         set(v) = sp.edit().putBoolean("strict", v).apply()
 
     /** Extensions already given the sites they asked for (done once, so your own later choice stands). */
