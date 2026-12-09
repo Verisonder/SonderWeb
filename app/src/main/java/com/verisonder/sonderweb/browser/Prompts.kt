@@ -56,9 +56,9 @@ sealed class PromptUi(val tab: Tab) {
         tab: Tab,
         val title: String,
         val rows: List<Pair<String, String>>,
-        val onResult: (Int?) -> Unit,
-        /** "Other saved passwords": search all of them instead. */
+        /** "Other passwords": search all of them instead. */
         val more: (() -> Unit)? = null,
+        val onResult: (Int?) -> Unit,
     ) : PromptUi(tab)
 
     /** Any saved password, searched by site or username, to fill in on [host]; null: none. */
@@ -425,10 +425,10 @@ object Prompts {
                 )
             }
             track(
-                PromptUi.PickLogin(tab, "Sign in as", rows, { i ->
+                PromptUi.PickLogin(tab, "Sign in as", rows, more = others) { i ->
                     if (i == null) tab.loginDeclined = here
                     r.complete(if (i != null && i in options.indices) request.confirm(options[i]) else request.dismiss())
-                }, more = others),
+                },
                 request,
             )
             return r
