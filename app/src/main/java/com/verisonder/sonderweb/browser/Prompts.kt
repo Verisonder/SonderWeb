@@ -57,6 +57,15 @@ sealed class PromptUi(val tab: Tab) {
         val title: String,
         val rows: List<Pair<String, String>>,
         val onResult: (Int?) -> Unit,
+        /** "Other saved passwords": search all of them instead. */
+        val more: (() -> Unit)? = null,
+    ) : PromptUi(tab)
+
+    /** Any saved password, searched by site or username, to fill in on [host]; null: none. */
+    class SearchLogin(
+        tab: Tab,
+        val host: String,
+        val onResult: (com.verisonder.sonderweb.sync.SavedPassword?) -> Unit,
     ) : PromptUi(tab)
 
     class PickColor(
@@ -67,8 +76,37 @@ sealed class PromptUi(val tab: Tab) {
     ) : PromptUi(tab)
 }
 
+/** A saved password picked for a site it wasn't saved for, offered there until the tab leaves it. */
+class LentLogin(val tab: Tab, val host: String, val origin: String, val username: String, val password: String)
+
 object Prompts {
     val queue = mutableStateListOf<PromptUi>()
+
+    /** Read by the password storage: offered on [LentLogin.host] as if saved for it. */
+    @Volatile
+    var lent: LentLogin? = null
+
+    /** The engine asks for passwords on a site's base domain: does the lent one belong to it? */
+    fun lentFor(domain: String): LentLogin? =
+        lent?.takeIf { it.host == domain || it.host.endsWith(".$domain") }
+
+    /**
+     * ⋮ › Fill a saved password, on a site with none of its own (e.g. your Amazon password on
+     * primevideo.com): pick any saved one; tapping the sign-in field then offers it.
+     */
+    fun fillFromOthers(tab: Tab) {
+        val host = UrlText.host(tab.url)
+        if (host.isEmpty()) return
+        val uri = runCatching { android.net.Uri.parse(tab.url) }.getOrNull() ?: return
+        val origin = "${uri.scheme}://${uri.host}"
+        queue += PromptUi.SearchLogin(tab, host) { picked ->
+            if (picked != null) {
+                lent = LentLogin(tab, host, origin, picked.username, picked.password)
+                tab.loginDeclined = null
+                Browser.host?.toast("Tap the sign-in field to fill in ${picked.username.ifBlank { picked.site }}")
+            }
+        }
+    }
 
     fun remove(p: PromptUi) {
         queue.remove(p)
@@ -364,11 +402,33 @@ object Prompts {
                 v.username.ifBlank { "(no username)" } to UrlText.host(v.origin).ifEmpty { v.origin }
             }
             val r = GeckoResult<PromptResponse>()
+            // Any other saved password, filled in on this form (Firefox's "search all passwords").
+            val others = {
+                track(
+                    PromptUi.SearchLogin(tab, here.ifEmpty { site(tab) }) { picked ->
+                        if (picked == null) {
+                            tab.loginDeclined = here
+                            r.complete(request.dismiss())
+                        } else {
+                            val first = options[0].value
+                            val entry = org.mozilla.geckoview.Autocomplete.LoginEntry.Builder()
+                                .origin(first.origin)
+                                .formActionOrigin(first.formActionOrigin)
+                                .httpRealm(first.httpRealm)
+                                .username(picked.username)
+                                .password(picked.password)
+                                .build()
+                            r.complete(request.confirm(org.mozilla.geckoview.Autocomplete.LoginSelectOption(entry)))
+                        }
+                    },
+                    request,
+                )
+            }
             track(
-                PromptUi.PickLogin(tab, "Sign in as", rows) { i ->
+                PromptUi.PickLogin(tab, "Sign in as", rows, { i ->
                     if (i == null) tab.loginDeclined = here
                     r.complete(if (i != null && i in options.indices) request.confirm(options[i]) else request.dismiss())
-                },
+                }, more = others),
                 request,
             )
             return r

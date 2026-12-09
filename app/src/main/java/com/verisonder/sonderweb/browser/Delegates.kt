@@ -153,6 +153,7 @@ object Delegates {
             tab.progress = 5
             tab.url = url
             if (tab.loginDeclined != null && tab.loginDeclined != UrlText.host(url)) tab.loginDeclined = null
+            Prompts.lent?.let { if (it.tab === tab && it.host != UrlText.host(url)) Prompts.lent = null }
             Unstick.started(tab)
         }
 

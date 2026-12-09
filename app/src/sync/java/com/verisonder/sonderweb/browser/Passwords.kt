@@ -110,7 +110,7 @@ object Passwords {
         username = username,
     )
 
-    private fun fetch(pick: (mozilla.appservices.logins.DatabaseLoginsStorage) -> List<Login>): GeckoResult<Array<Autocomplete.LoginEntry>> {
+    private fun fetch(pick: (mozilla.appservices.logins.DatabaseLoginsStorage) -> List<Autocomplete.LoginEntry>): GeckoResult<Array<Autocomplete.LoginEntry>> {
         val result = GeckoResult<Array<Autocomplete.LoginEntry>>()
         // Answered once, on the main thread: with what was found, or with nothing if the
         // passwords can't be read in time (the option turned off, the database not opening).
@@ -122,17 +122,23 @@ object Passwords {
             }
         }
         FxSync.withStore { store ->
-            answer(runCatching { pick(store).map { it.toGecko() }.toTypedArray() }.getOrDefault(emptyArray()))
+            answer(runCatching { pick(store).toTypedArray() }.getOrDefault(emptyArray()))
         }
         Browser.main.postDelayed({ answer(emptyArray()) }, 4000)
         return result
     }
 
     private val storage = object : Autocomplete.StorageDelegate {
-        override fun onLoginFetch(domain: String): GeckoResult<Array<Autocomplete.LoginEntry>> =
-            fetch { it.getByBaseDomain(domain) }
+        override fun onLoginFetch(domain: String): GeckoResult<Array<Autocomplete.LoginEntry>> {
+            // A password picked in ⋮ › Fill a saved password: offered here too, never saved under this site.
+            val lent = Prompts.lentFor(domain)?.let {
+                Autocomplete.LoginEntry.Builder().origin(it.origin).formActionOrigin(it.origin)
+                    .username(it.username).password(it.password).build()
+            }
+            return fetch { store -> store.getByBaseDomain(domain).map { it.toGecko() } + listOfNotNull(lent) }
+        }
 
-        override fun onLoginFetch(): GeckoResult<Array<Autocomplete.LoginEntry>> = fetch { it.list() }
+        override fun onLoginFetch(): GeckoResult<Array<Autocomplete.LoginEntry>> = fetch { store -> store.list().map { it.toGecko() } }
 
         override fun onLoginSave(login: Autocomplete.LoginEntry) {
             val entry = login.toEntry()

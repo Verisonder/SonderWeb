@@ -190,9 +190,79 @@ fun PromptDialog(prompt: PromptUi) {
                     }
                 }
             },
-            confirmButton = {},
+            confirmButton = {
+                // Not answered yet: the search below answers the page instead.
+                prompt.more?.let { more ->
+                    TextButton({ finish { more() } }) { Text("Other passwords", color = p.accent) }
+                }
+            },
             dismissButton = { TextButton({ finish { prompt.onResult(null) } }) { Text("Cancel", color = p.text) } },
         )
+
+        is PromptUi.SearchLogin -> {
+            var all by remember(prompt) { mutableStateOf<List<com.verisonder.sonderweb.sync.SavedPassword>?>(null) }
+            var query by remember(prompt) { mutableStateOf("") }
+            LaunchedEffect(prompt) { com.verisonder.sonderweb.sync.FxSync.listPasswords { all = it } }
+            val shown = remember(all, query) {
+                val q = query.trim()
+                all.orEmpty().filter { q.isEmpty() || it.site.contains(q, true) || it.username.contains(q, true) }
+            }
+            AlertDialog(
+                onDismissRequest = { finish { prompt.onResult(null) } },
+                containerColor = p.card,
+                title = { Text("Use a saved password", color = p.text, fontSize = 18.sp) },
+                text = {
+                    Column {
+                        Text(
+                            "It will be filled in on ${prompt.host}. Only pick one made for this site.",
+                            color = p.mute,
+                            fontSize = 13.sp,
+                        )
+                        if ((all?.size ?: 0) > 1) {
+                            OutlinedTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                placeholder = { Text("Search by site or username", color = p.faint) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = fieldColors(),
+                                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                            )
+                        }
+                        when {
+                            all == null -> Text("Loading…", color = p.faint, modifier = Modifier.padding(top = 14.dp))
+                            shown.isEmpty() -> Text(
+                                if (all.isNullOrEmpty()) "No saved passwords yet." else "Nothing matches.",
+                                color = p.faint,
+                                modifier = Modifier.padding(top = 14.dp),
+                            )
+                            else -> LazyColumn(Modifier.heightIn(max = 360.dp).padding(top = 6.dp)) {
+                                itemsIndexed(shown) { _, saved ->
+                                    Column(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { finish { prompt.onResult(saved) } }
+                                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                                    ) {
+                                        Text(saved.site, color = p.text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            saved.username.ifBlank { "(no username)" },
+                                            color = p.faint,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = { TextButton({ finish { prompt.onResult(null) } }) { Text("Cancel", color = p.text) } },
+            )
+        }
 
         is PromptUi.PickColor -> {
             val colors = remember(prompt) {

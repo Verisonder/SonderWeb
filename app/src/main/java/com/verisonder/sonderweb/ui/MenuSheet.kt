@@ -51,6 +51,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.Print
+import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Star
@@ -137,6 +138,13 @@ fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean) {
             Translate.toggle(tab)
             close()
         })
+        // SonderWeb Sync's passwords: fill in one saved for another site (e.g. Amazon's on Prime Video).
+        if (com.verisonder.sonderweb.sync.FxSync.enabled && com.verisonder.sonderweb.sync.FxSync.fillPasswords) {
+            add(MenuOption("Fill a saved password", Icons.Outlined.VpnKey) {
+                close()
+                com.verisonder.sonderweb.browser.Prompts.fillFromOthers(tab)
+            })
+        }
         // Android's print screen: Save as PDF or a printer.
         add(MenuOption("Print", Icons.Outlined.Print) {
             close()
