@@ -302,6 +302,22 @@ fun ProfileSwitcher(ui: UiState, top: Boolean) {
                             if (mine) Icon(Icons.Outlined.Check, "In use", tint = p.accent, modifier = Modifier.size(20.dp))
                         }
                     }
+                    // Last in the list: a new private tab, under the hat and glasses.
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                ui.profiles = false
+                                Browser.newTab(null, isPrivate = true)
+                            }
+                            .heightIn(min = 52.dp)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PrivateAvatar(32.dp)
+                        Spacer(Modifier.width(14.dp))
+                        Text("Incognito", color = p.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    }
                     Box(Modifier.padding(vertical = 6.dp).fillMaxWidth().height(1.dp).background(p.line))
                     SwitcherAction(Icons.Outlined.Add, "Add profile") {
                         ui.profiles = false
