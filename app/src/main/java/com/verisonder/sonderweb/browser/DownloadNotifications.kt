@@ -24,6 +24,9 @@ import com.verisonder.sonderweb.ui.MainActivity
  */
 object DownloadNotifications {
     private const val CHANNEL = "downloads"
+
+    /** Done or failed: its own channel, with the phone's notification sound (mute it in Android's settings). */
+    private const val CHANNEL_DONE = "downloads_done"
     const val ACTION_CANCEL = "com.verisonder.sonderweb.action.CANCEL_DOWNLOAD"
     const val EXTRA_KEY = "key"
 
@@ -65,7 +68,12 @@ object DownloadNotifications {
             val ch = NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW)
             ch.description = "Progress of your downloads, and when they're done"
             ch.setShowBadge(false)
-            app.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+            val done = NotificationChannel(CHANNEL_DONE, "Finished downloads", NotificationManager.IMPORTANCE_DEFAULT)
+            done.description = "When a download is complete, or fails"
+            done.setShowBadge(false)
+            val nm = app.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(ch)
+            nm.createNotificationChannel(done)
             channelMade = true
         }
     }
@@ -103,6 +111,25 @@ object DownloadNotifications {
         .setSmallIcon(icon)
         .setSilent(true)
         .setOnlyAlertOnce(true)
+
+    /** Done or failed: one sound (the phone's own), in place of the silent progress notification. */
+    private fun finished(icon: Int): NotificationCompat.Builder {
+        val b = NotificationCompat.Builder(app, CHANNEL_DONE)
+            .setSmallIcon(icon)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+        if (Build.VERSION.SDK_INT < 26) b.setDefaults(NotificationCompat.DEFAULT_SOUND)
+        return b
+    }
+
+    /** The progress notification goes first, so the finished one is new (and makes its sound). */
+    @SuppressLint("MissingPermission")
+    private fun postFinished(key: Long, b: NotificationCompat.Builder) {
+        runCatching {
+            val nm = NotificationManagerCompat.from(app)
+            nm.cancel(id(key))
+            nm.notify(id(key), b.build())
+        }
+    }
 
     @SuppressLint("MissingPermission")
     private fun post(key: Long, b: NotificationCompat.Builder) {
@@ -142,22 +169,22 @@ object DownloadNotifications {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val b = base(key, R.drawable.ic_notify_done)
+        val b = finished(R.drawable.ic_notify_done)
             .setContentTitle(title(name, isPrivate))
             .setContentText("Download complete · tap to open")
             .setAutoCancel(true)
             .setContentIntent(open)
-        post(key, b)
+        postFinished(key, b)
     }
 
     fun failed(key: Long, name: String, isPrivate: Boolean) {
         if (!allowed()) return
-        val b = base(key, R.drawable.ic_notify_download)
+        val b = finished(R.drawable.ic_notify_download)
             .setContentTitle(title(name, isPrivate))
             .setContentText("Download failed")
             .setAutoCancel(true)
             .setContentIntent(showDownloads())
-        post(key, b)
+        postFinished(key, b)
     }
 
     fun remove(key: Long) {
