@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -147,12 +148,44 @@ fun isDark(theme: Int): Boolean = when (theme) {
 }
 
 /** The look for Settings › Appearance › Theme (0 system, 1 light, 2 dark); dark on pure black
- *  with Pure black on, also when dark comes from the phone's dark mode. */
+ *  with Pure black on, also when dark comes from the phone's dark mode. Settings › Appearance ›
+ *  Accent colour tints it. */
 @Composable
-fun paletteFor(theme: Int, pureBlack: Boolean): Palette = when {
-    theme == 3 -> OledPalette
-    isDark(theme) -> if (pureBlack) OledPalette else DarkPalette
-    else -> LightPalette
+fun paletteFor(theme: Int, pureBlack: Boolean): Palette {
+    val base = when {
+        theme == 3 -> OledPalette
+        isDark(theme) -> if (pureBlack) OledPalette else DarkPalette
+        else -> LightPalette
+    }
+    val seed = AppAccent.color
+    return if (seed == 0) base else base.copy(accent = accentTone(seed, base.dark))
+}
+
+/** Settings › Appearance › Accent colour (0 = the default blue). */
+object AppAccent {
+    var color by mutableStateOf(runCatching { com.verisonder.sonderweb.browser.Browser.prefs.accent }.getOrDefault(0))
+}
+
+/** Accent colours to pick from (as they look in the light theme). */
+val AccentChoices = listOf(
+    0xFF1E8E3E, 0xFF00897B, 0xFF12B5CB, 0xFF3F51B5, 0xFF9334E6, 0xFFD01884,
+    0xFFD93025, 0xFFE8710A, 0xFFF9AB00, 0xFF795548, 0xFF5F6368,
+).map { it.toInt() }
+
+/**
+ * A picked colour as the accent of a theme: lighter on dark backgrounds, deeper on light ones, so
+ * it stays easy to read either way. The hue is kept.
+ */
+fun accentTone(seed: Int, dark: Boolean): Color {
+    val hsl = FloatArray(3)
+    androidx.core.graphics.ColorUtils.colorToHSL(seed, hsl)
+    if (dark) {
+        hsl[1] = hsl[1].coerceAtMost(0.9f)
+        hsl[2] = hsl[2].coerceIn(0.66f, 0.82f)
+    } else {
+        hsl[2] = hsl[2].coerceIn(0.28f, 0.48f)
+    }
+    return Color(androidx.core.graphics.ColorUtils.HSLToColor(hsl))
 }
 
 private fun typography(): Typography {
@@ -182,7 +215,7 @@ fun SonderTheme(palette: Palette, content: @Composable () -> Unit) {
     val scheme = if (palette.dark) {
         darkColorScheme(
             primary = palette.accent,
-            onPrimary = Color(0xFF202124),
+            onPrimary = palette.onAccent,
             background = palette.bg,
             surface = palette.card,
             surfaceContainer = palette.card,
@@ -199,7 +232,7 @@ fun SonderTheme(palette: Palette, content: @Composable () -> Unit) {
     } else {
         lightColorScheme(
             primary = palette.accent,
-            onPrimary = Color.White,
+            onPrimary = palette.onAccent,
             background = palette.bg,
             surface = palette.bg,
             surfaceContainer = palette.bg,
@@ -219,5 +252,5 @@ fun SonderTheme(palette: Palette, content: @Composable () -> Unit) {
     }
 }
 
-/** Text and icons on an accent-coloured fill. */
-val Palette.onAccent: Color get() = if (dark) Color(0xFF202124) else Color.White
+/** Text and icons on an accent-coloured fill: dark on light accents, white on deep ones. */
+val Palette.onAccent: Color get() = if (accent.luminance() > 0.35f) Color(0xFF202124) else Color.White

@@ -128,6 +128,12 @@ class Tab(val id: Long, val isPrivate: Boolean, val profile: String = "") {
     /** The tab that opened this one; closing returns to it. */
     var openerId: Long? = null
 
+    /** Opened for a link from another app: back past its first page closes it and that app comes back. */
+    var fromApp by mutableStateOf(false)
+
+    /** The tab you were on when the link from another app came (selected again when this one closes). */
+    var returnTo: Long? = null
+
     /** When this tab was last the current one. Tabs left alone long enough go under "inactive". */
     var lastUsed: Long = System.currentTimeMillis()
 

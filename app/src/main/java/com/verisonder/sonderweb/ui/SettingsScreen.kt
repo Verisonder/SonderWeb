@@ -642,6 +642,8 @@ private fun LookPage(ui: UiState) {
         }
     }
 
+    AccentSettings()
+
     GroupTitle("Font")
     Group {
         var phoneFont by remember { mutableStateOf(prefs.phoneFont) }
@@ -896,6 +898,11 @@ private fun TabsPage() {
         Toggle("Reopen tabs", "Bring back your normal tabs when the app starts. Private tabs never come back.", restore) {
             restore = it
             prefs.restoreTabs = it
+        }
+        var askLinks by remember { mutableStateOf(prefs.askOutsideLinks) }
+        Toggle("Ask before opening links from apps", "See the link first, then open it in a normal or a private tab, or not at all.", askLinks) {
+            askLinks = it
+            prefs.askOutsideLinks = it
         }
     }
     GroupTitle("Tab list")
@@ -2007,3 +2014,159 @@ private fun notesText(md: String): androidx.compose.ui.text.AnnotatedString =
             if (i < lines.size - 1) append('\n')
         }
     }
+
+/** Settings › Appearance › Accent colour: the default blue, one of a few colours, or any colour. */
+@Composable
+private fun AccentSettings() {
+    val p = LocalPalette.current
+    var accent by remember { mutableStateOf(Browser.prefs.accent) }
+    var custom by remember { mutableStateOf(false) }
+    fun pick(c: Int) {
+        accent = c
+        Browser.prefs.accent = c
+        AppAccent.color = c
+    }
+    GroupTitle("Accent colour")
+    Group {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(p.field)
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            val defaultBlue = if (p.dark) DarkPalette.accent else LightPalette.accent
+            Swatch(defaultBlue, selected = accent == 0, label = "Default") { pick(0) }
+            AccentChoices.forEach { c ->
+                Swatch(accentTone(c, p.dark), selected = accent == c, label = null) { pick(c) }
+            }
+            val own = accent != 0 && accent !in AccentChoices
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .border(if (own) 2.5.dp else 1.dp, if (own) p.accent else p.line, CircleShape)
+                        .padding(if (own) 4.dp else 0.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (own) {
+                                androidx.compose.ui.graphics.SolidColor(p.accent)
+                            } else {
+                                androidx.compose.ui.graphics.Brush.sweepGradient(RAINBOW)
+                            },
+                        )
+                        .clickable { custom = true },
+                )
+                Spacer(Modifier.height(4.dp))
+                Text("Custom", color = p.faint, fontSize = 11.sp)
+            }
+        }
+    }
+    Hint("Buttons, switches and links in SonderWeb's own screens. Private tabs keep their purple.")
+    if (custom) {
+        AccentDialog(if (accent == 0) LightPalette.accent.toArgbInt() else accent, onDismiss = { custom = false }) {
+            custom = false
+            pick(it)
+        }
+    }
+}
+
+private val RAINBOW = listOf(0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF, 0xFF0000FF, 0xFFFF00FF, 0xFFFF0000)
+    .map { Color(it.toInt()) }
+
+private fun Color.toArgbInt(): Int = android.graphics.Color.argb(
+    (alpha * 255).roundToInt(),
+    (red * 255).roundToInt(),
+    (green * 255).roundToInt(),
+    (blue * 255).roundToInt(),
+)
+
+/** Any colour: a hue slider, a strength slider and a hex field, with the colour shown as it will look. */
+@Composable
+private fun AccentDialog(start: Int, onDismiss: () -> Unit, onChosen: (Int) -> Unit) {
+    val p = LocalPalette.current
+    val startHsl = remember {
+        FloatArray(3).also { androidx.core.graphics.ColorUtils.colorToHSL(start, it) }
+    }
+    var hue by remember { mutableStateOf(startHsl[0]) }
+    var strength by remember { mutableStateOf(startHsl[1].coerceIn(0f, 1f)) }
+    var light by remember { mutableStateOf(startHsl[2].coerceIn(0.15f, 0.85f)) }
+    fun current(): Int = androidx.core.graphics.ColorUtils.HSLToColor(floatArrayOf(hue, strength, light))
+    var text by remember { mutableStateOf("#%06X".format(start and 0xFFFFFF)) }
+    val seed = current()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = p.card,
+        title = { Text("Accent colour", color = p.text) },
+        text = {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(accentTone(seed, p.dark)))
+                    Spacer(Modifier.width(14.dp))
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(accentTone(seed, p.dark))
+                            .padding(horizontal = 18.dp, vertical = 8.dp),
+                    ) {
+                        Text("Button", color = p.copy(accent = accentTone(seed, p.dark)).onAccent, fontSize = 14.sp)
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Text("Colour", color = p.mute, fontSize = 13.sp)
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(RAINBOW)),
+                    )
+                    Slider(
+                        value = hue,
+                        onValueChange = {
+                            hue = it
+                            text = "#%06X".format(current() and 0xFFFFFF)
+                        },
+                        valueRange = 0f..360f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color(seed),
+                            activeTrackColor = Color.Transparent,
+                            inactiveTrackColor = Color.Transparent,
+                        ),
+                    )
+                }
+                Text("Strength", color = p.mute, fontSize = 13.sp)
+                Slider(
+                    value = strength,
+                    onValueChange = {
+                        strength = it
+                        text = "#%06X".format(current() and 0xFFFFFF)
+                    },
+                    valueRange = 0f..1f,
+                    colors = SliderDefaults.colors(thumbColor = Color(seed), activeTrackColor = Color(seed), inactiveTrackColor = p.line),
+                )
+                Spacer(Modifier.height(4.dp))
+                SettingsField(text, "#RRGGBB") { v ->
+                    text = v
+                    val t = v.trim().removePrefix("#")
+                    if (t.matches(Regex("[0-9a-fA-F]{6}"))) {
+                        val hsl = FloatArray(3)
+                        androidx.core.graphics.ColorUtils.colorToHSL(t.toInt(16) or 0xFF000000.toInt(), hsl)
+                        hue = hsl[0]
+                        strength = hsl[1]
+                        light = hsl[2].coerceIn(0.15f, 0.85f)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("Made a little lighter in the dark theme and deeper in the light one, so it stays easy to read.", color = p.faint, fontSize = 12.sp)
+            }
+        },
+        confirmButton = { TextButton({ onChosen(current()) }) { Text("Use", color = p.accent) } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel", color = p.text) } },
+    )
+}

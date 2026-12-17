@@ -336,6 +336,11 @@ fun BrowserScreen(activity: MainActivity) {
             // On the start page, back leaves the app.
             tab == null || tab.isBlank -> activity.moveTaskToBack(true)
             tab.canGoBack -> tab.session.goBack()
+            // Opened for another app's link: back from its first page goes back to that app.
+            tab.fromApp -> {
+                Browser.leaveToApp(tab)
+                activity.moveTaskToBack(true)
+            }
             // Nothing left to go back to in this tab: the site that opened it, if any, else the
             // start page (back again leaves the app).
             else -> Browser.backPastStart(tab)
@@ -343,7 +348,8 @@ fun BrowserScreen(activity: MainActivity) {
     }
     // On a site: back with a peek at the page behind (registered last, so it comes first).
     val backSwipe = remember { BackSwipe() }
-    PageBackGesture(backSwipe, tab, enabled = !overlay && onSite)
+    // (Not on the first page of a link from another app: back leaves for that app, no peek.)
+    PageBackGesture(backSwipe, tab, enabled = !overlay && onSite && !(tab != null && tab.fromApp && !tab.canGoBack))
 
     // Top padding: the status bar when it's shown, else only the camera cut-out.
     val screenInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
@@ -526,6 +532,9 @@ fun BrowserScreen(activity: MainActivity) {
 
             ContextMenu.request?.let { ContextSheet(it) }
             if (activity.askImage) ImageSourceSheet(activity)
+            activity.askLink?.let { url ->
+                OutsideLinkDialog(url, onCancel = { activity.answerLink(false, false) }) { activity.answerLink(true, it) }
+            }
             Ublock.popup?.let { UblockSheet(it) }
             Prompts.queue.firstOrNull { it.tab === tab }?.let { PromptDialog(it) }
             com.verisonder.sonderweb.browser.Extensions.pending?.let { InstallDialog(it) }

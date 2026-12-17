@@ -419,6 +419,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("phone_font", false)
         set(v) = sp.edit().putBoolean("phone_font", v).apply()
 
+    /** Settings › Appearance › Accent colour: 0 = the default blue, else the colour picked (ARGB). */
+    var accent: Int
+        get() = sp.getInt("accent", 0)
+        set(v) = sp.edit().putInt("accent", v).apply()
+
+    /** Links from other apps ask first: open in a normal or a private tab, or not at all. */
+    var askOutsideLinks: Boolean
+        get() = sp.getBoolean("ask_links", false)
+        set(v) = sp.edit().putBoolean("ask_links", v).apply()
+
     /** Addresses of the normal (not private) tabs, to reopen next launch. */
     var savedTabs: List<String>
         get() {

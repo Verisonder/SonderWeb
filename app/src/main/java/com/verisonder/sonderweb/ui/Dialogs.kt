@@ -691,3 +691,36 @@ private fun LanguageList(
         }
     }
 }
+
+/**
+ * Settings › Tabs › Ask before opening links from apps: a link from another app shows here first,
+ * to open in a normal tab, in a private one, or not at all (back to that app).
+ */
+@Composable
+fun OutsideLinkDialog(url: String, onCancel: () -> Unit, onOpen: (isPrivate: Boolean) -> Unit) {
+    val p = LocalPalette.current
+    val host = com.verisonder.sonderweb.core.UrlText.host(url)
+    AlertDialog(
+        onDismissRequest = onCancel,
+        containerColor = p.card,
+        title = { Text("Open this link?", color = p.text, fontSize = 18.sp) },
+        text = {
+            Column {
+                if (host.isNotBlank()) {
+                    Text(host, color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(4.dp))
+                }
+                Text(url, color = p.mute, fontSize = 13.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        confirmButton = {
+            TextButton({ onOpen(false) }) { Text("Open", color = p.accent, fontWeight = FontWeight.SemiBold) }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onCancel) { Text("Cancel", color = p.text) }
+                TextButton({ onOpen(true) }) { Text("Private tab", color = p.privateAccent) }
+            }
+        },
+    )
+}

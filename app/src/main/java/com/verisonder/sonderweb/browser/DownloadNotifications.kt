@@ -38,6 +38,12 @@ object DownloadNotifications {
     /** The quiet "SonderWeb is downloading" notification that keeps downloads going in the background. */
     const val WORKING_ID = 3990
 
+    /**
+     * Running downloads and the notification that keeps them going are one group, so Android shows
+     * a single notification (the download's own, with its progress) instead of two.
+     */
+    private const val GROUP = "com.verisonder.sonderweb.downloads.running"
+
     fun working(context: Context, count: Int): android.app.Notification {
         makeChannel()
         val text = if (count <= 1) "Downloading a file" else "Downloading $count files"
@@ -48,6 +54,8 @@ object DownloadNotifications {
             .setSilent(true)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setGroup(GROUP)
+            .setGroupSummary(true)
             .setContentIntent(showDownloads())
             .build()
     }
@@ -117,6 +125,7 @@ object DownloadNotifications {
             .setProgress(100, pct, total <= 0)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setGroup(GROUP)
             .setContentIntent(showDownloads())
             .addAction(0, "Cancel", cancel)
         post(key, b)

@@ -305,6 +305,8 @@ object Browser {
         if (mini === tab) mini = null
         // Leaving the private tabs locks them again: coming back needs your fingerprint.
         if (old?.isPrivate == true && !tab.isPrivate && prefs.privateLock) privateLocked = true
+        // Once you go to another tab, back no longer leaves for the app the link came from.
+        if (old != null) old.fromApp = false
         current = tab
         tab.lastUsed = System.currentTimeMillis()
         if (old?.isPrivate != tab.isPrivate) applyDns()
@@ -593,6 +595,25 @@ object Browser {
      */
     fun backPastStart(tab: Tab) {
         if (openerOf(tab) != null) close(tab) else home(tab)
+    }
+
+    /**
+     * A link from another app: a tab of its own, so back from its first page goes straight back to
+     * that app (like Chrome). The empty tab you were on isn't kept behind it.
+     */
+    fun openFromApp(url: String, isPrivate: Boolean) {
+        val before = current
+        val tab = newTab(url, isPrivate = isPrivate)
+        tab.fromApp = true
+        tab.returnTo = before?.takeIf { !it.isBlank && it.isPrivate == isPrivate }?.id
+        if (before != null && before !== tab && before.isBlank && before.isPrivate == isPrivate && mini !== before) close(before)
+    }
+
+    /** Back past the first page of a tab opened for another app's link: it closes (the app comes back). */
+    fun leaveToApp(tab: Tab) {
+        val back = tab.returnTo?.let { id -> tabs.firstOrNull { it.id == id && it !== tab } }
+        close(tab)
+        if (back != null && back in tabs) select(back)
     }
 
     /** The home button: the start page, in a new tab when a video is playing here. */

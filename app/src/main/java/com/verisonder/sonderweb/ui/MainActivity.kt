@@ -424,11 +424,21 @@ class MainActivity : ComponentActivity(), Browser.Host {
         val url = if (intent.action == Intent.ACTION_VIEW) target else {
             AddressInput.resolve(target, Browser.prefs.engine())?.url ?: return
         }
-        val cur = Browser.current
-        if (cur != null && cur.isBlank && !cur.isPrivate) Browser.load(cur, url) else Browser.newTab(url, isPrivate = false)
         // Whatever was left open over the page (the tab list, Settings, the menu, typing) closes,
         // so the link is what you see.
         openHome = true
+        // Settings › Tabs › Ask before opening links from apps: the link shows first.
+        if (Browser.prefs.askOutsideLinks) askLink = url else Browser.openFromApp(url, isPrivate = false)
+    }
+
+    /** A link from another app waiting for "Open" / "Private tab" / "Cancel" (see [handleIntent]). */
+    var askLink by mutableStateOf<String?>(null)
+
+    /** The answer to [askLink]: open it (normal or private tab), or go back to the app it came from. */
+    fun answerLink(open: Boolean, isPrivate: Boolean) {
+        val url = askLink ?: return
+        askLink = null
+        if (open) Browser.openFromApp(url, isPrivate) else moveTaskToBack(true)
     }
 
     // ---- Browser.Host ----
