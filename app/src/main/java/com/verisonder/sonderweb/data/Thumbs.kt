@@ -38,7 +38,9 @@ object Thumbs {
         if (url.isEmpty()) return
         val app = context.applicationContext
         io.execute {
-            val bmp = runCatching { BitmapFactory.decodeFile(File(dir(app), name(url)).path) }.getOrNull() ?: return@execute
+            // Half the memory of full colour: with many tabs these add up.
+            val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
+            val bmp = runCatching { BitmapFactory.decodeFile(File(dir(app), name(url)).path, opts) }.getOrNull() ?: return@execute
             android.os.Handler(android.os.Looper.getMainLooper()).post { done(bmp) }
         }
     }

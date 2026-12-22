@@ -65,7 +65,7 @@ object Delegates {
                 tab.url = url
             }
             tab.blockedBadge = ""
-            Browser.saveTabs()
+            Browser.saveSoon()
         }
 
         override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
@@ -175,10 +175,9 @@ object Delegates {
                 Browser.historyOf(tab).visit(tab.url, tab.title)
             }
             capture(tab)
-            // Loaded, yet nothing on screen: the surface it draws into is stuck (see checkBlack).
-            if (tab === Browser.current) Browser.main.postDelayed({ checkBlack(tab) }, 700)
-            // Pages often finish drawing their header just after loading.
-            Browser.main.postDelayed({ if (Browser.current === tab) capture(tab, thumbnail = false) }, 800)
+            // Pages often finish drawing their header just after loading. Loaded, yet nothing on
+            // screen: the surface it draws into is stuck, which this look finds too.
+            Browser.main.postDelayed({ if (Browser.current === tab) capture(tab, thumbnail = false, checkBlack = true) }, 750)
         }
 
         override fun onProgressChange(session: GeckoSession, progress: Int) {
@@ -204,7 +203,8 @@ object Delegates {
     @Volatile
     var coveredBottom = 0
 
-    private val resample = Runnable { Browser.current?.let { capture(it, thumbnail = false) } }
+    // The first only reads the colours: the picture for the back gesture comes with the second.
+    private val resample = Runnable { Browser.current?.let { capture(it, thumbnail = false, peek = false) } }
     private val resampleLate = Runnable { Browser.current?.let { capture(it, thumbnail = false) } }
 
     private fun content(tab: Tab) = object : ContentDelegate {
@@ -261,7 +261,21 @@ object Delegates {
         }
 
         override fun onCrash(session: GeckoSession) {
-            recover(tab)
+            val now = android.os.SystemClock.elapsedRealtime()
+            tab.crashes = tab.crashes.filter { now - it < 60_000 } + now
+            if (tab.crashes.size < 3) {
+                recover(tab)
+                return
+            }
+            // Crashed three times within a minute: loading it again would only go on like that.
+            silence(tab)
+            Browser.putToSleep(tab)
+            if (Browser.current === tab) {
+                Browser.host?.toast("This page keeps crashing", "Try again") {
+                    tab.crashes = emptyList()
+                    Browser.wakeTab(tab)
+                }
+            }
         }
 
         override fun onKill(session: GeckoSession) {
@@ -273,12 +287,20 @@ object Delegates {
      * The page's process died: reopen the session on the same address. Closing the session took
      * its drawing surface away for good, so the view showing it is handed the session again;
      * otherwise the page loads but never shows (and a refresh doesn't help).
+     * A page you aren't looking at waits until you go to it: loading it at once, just after the
+     * phone ended it for want of memory, would only get it (or another) ended again.
      */
     fun recover(tab: Tab) {
         val url = tab.url
         val view = Browser.host?.geckoViewFor(tab)
         if (tab.session.isOpen) tab.session.close()
+        silence(tab)
+        if ((Browser.current !== tab && Browser.mini !== tab) || !onScreen()) {
+            Browser.putToSleep(tab)
+            return
+        }
         tab.session.open(Browser.runtime)
+        tab.ready = true
         if (view != null && view.session === tab.session) {
             runCatching {
                 view.releaseSession()
@@ -287,23 +309,39 @@ object Delegates {
         }
         tab.reopened++
         tab.loading = false
+        tab.asleep = false
+        tab.pendingUrl = null
+        tab.pendingState = null
         if (UrlText.isWeb(url)) {
-            if (Browser.current === tab) tab.session.loadUri(url) else tab.pendingUrl = url
+            // The new session's own empty first page isn't the start page.
+            tab.loading = true
+            tab.startedPage = false
+            // With its back and forward pages, and where you were on it.
+            val state = Browser.stateOf(tab)
+            if (state != null) tab.session.restoreState(state) else tab.session.loadUri(url)
         }
     }
 
-    /** Reads the page's edge colours and, for normal tabs, keeps a small picture for the tab switcher. */
+    /** The page is gone, and with it whatever it was playing. */
+    private fun silence(tab: Tab) {
+        tab.videoPlaying = false
+        tab.mediaPlaying = false
+        tab.media = null
+        Pip.forget(tab)
+        Browser.host?.updatePip()
+    }
+
     /**
      * The page has drawn something: lift the cover once it looks like the page we expect.
      * Sites often paint a plain white page first and their real colours a moment later, so with
-     * remembered colours we wait (up to ~1.8 s) until the page shows them.
+     * remembered colours we wait (up to ~0.75 s) until the page shows them.
      */
     private fun reveal(tab: Tab, tries: Int = 0) {
         if (!tab.covered) return
         val wantTop = tab.edgeTop
         val wantBottom = tab.edgeBottom
         val view = Browser.host?.geckoViewFor(tab)
-        if (view == null || (wantTop == null && wantBottom == null) || tries >= 12) {
+        if (view == null || (wantTop == null && wantBottom == null) || tries >= 5) {
             tab.covered = false
             capture(tab, thumbnail = false)
             return
@@ -317,6 +355,7 @@ object Delegates {
                     top = runCatching { edgeColor(bmp, 1) }.getOrNull()
                     bottom = runCatching { edgeColor(bmp, bottomY) }.getOrNull()
                 }
+                bmp?.recycle()
                 Browser.main.post {
                     if (!tab.covered) return@post
                     if (near(top, wantTop) || near(bottom, wantBottom)) {
@@ -338,46 +377,86 @@ object Delegates {
         }
     }
 
-    fun capture(tab: Tab, thumbnail: Boolean = true) {
+    /** Page pictures are worked on here: they're as big as the screen, too slow for the main thread. */
+    private val shots = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    /**
+     * Reads the page's edge colours and, for normal tabs, keeps a small picture for the tab
+     * switcher ([thumbnail]) and one for the back gesture ([peek]). [checkBlack]: the page just
+     * loaded; if it's all black, or no picture can be taken, the surface it draws into is stuck
+     * and gets renewed.
+     */
+    fun capture(tab: Tab, thumbnail: Boolean = true, peek: Boolean = true, checkBlack: Boolean = false) {
         // Still covered: the page hasn't really drawn yet, keep the remembered colours.
         if (tab.covered) return
+        val look = checkBlack && Browser.current === tab && onScreen() && UrlText.isWeb(tab.url)
+        if (look && !tab.drawn) {
+            repairSurface(tab)
+            return
+        }
         val view = Browser.host?.geckoViewFor(tab) ?: return
         // The page the picture is of: the address now, not when the picture comes back (you may
         // have moved on by then).
         val url = tab.url
+        val stuck = { if (look && Browser.current === tab) repairSurface(tab, force = true) }
         runCatching {
             view.capturePixels().accept({ bmp: Bitmap? ->
-                if (bmp == null || bmp.width < 2 || bmp.height < 4) return@accept
-                val top = runCatching { edgeColor(bmp, 1) }.getOrNull()
-                // The page's own bottom, just above the part the bar covers (the engine leaves that unpainted).
-                val bottomY = (bmp.height - coveredBottom - 3).coerceIn(1, bmp.height - 2)
-                val bottom = runCatching { edgeColor(bmp, bottomY) }.getOrNull()
-                val topKnown = top != null
-                val flat = runCatching { isFlat(bmp) }.getOrDefault(false)
-                // Kept for the back gesture's peek, when you come back here from the next page.
-                // Not if the tab moved on meanwhile: the picture may already show the next page.
-                if (tab.url == url) BackPeek.remember(tab, url, bmp)
-                // No pictures of private pages, not even in memory: only the two colours.
-                val small = if (thumbnail && !tab.isPrivate) {
-                    val w = 360
-                    val h = (bmp.height * w / bmp.width).coerceAtLeast(1)
-                    Bitmap.createScaledBitmap(bmp, w, h, true)
-                } else {
-                    null
+                if (bmp == null || bmp.width < 2 || bmp.height < 4) {
+                    bmp?.recycle()
+                    stuck()
+                    return@accept
                 }
-                Browser.main.post {
-                    tab.lastFlat = flat
-                    // A busy edge (a picture, not a header bar): plain page colour instead.
-                    tab.edgeTop = if (topKnown) top else null
-                    if (bottom != null) tab.edgeBottom = bottom
-                    if (small != null) {
-                        tab.thumbnail = small.asImageBitmap()
-                        // Kept for next time the app opens (normal tabs only; private ones never get here).
-                        com.verisonder.sonderweb.data.Thumbs.save(Browser.app, tab.url, small)
-                        tab.thumbUrl = tab.url
-                    }
+                // Not kept for the back gesture if the tab moved on meanwhile: the picture may
+                // already show the next page.
+                val keep = peek && tab.url == url
+                shots.execute {
+                    runCatching { read(tab, url, bmp, thumbnail, keep, look) }
+                    // Screen-sized: given back at once instead of piling up.
+                    bmp.recycle()
                 }
-            }, { })
+            }, { stuck() })
+        }.onFailure { stuck() }
+    }
+
+    /** The slow part of [capture], off the main thread. */
+    private fun read(tab: Tab, url: String, bmp: Bitmap, thumbnail: Boolean, peek: Boolean, look: Boolean) {
+        val top = runCatching { edgeColor(bmp, 1) }.getOrNull()
+        // The page's own bottom, just above the part the bar covers (the engine leaves that unpainted).
+        val bottomY = (bmp.height - coveredBottom - 3).coerceIn(1, bmp.height - 2)
+        val bottom = runCatching { edgeColor(bmp, bottomY) }.getOrNull()
+        val flat = runCatching { isFlat(bmp) }.getOrDefault(false)
+        val black = flat && bmp.getPixel(bmp.width / 2, bmp.height / 3).let { c ->
+            ((c shr 16) and 0xFF) + ((c shr 8) and 0xFF) + (c and 0xFF) <= 12
+        }
+        // For the back gesture's peek, when you come back here from the next page.
+        if (peek) BackPeek.remember(tab, url, bmp)
+        // No pictures of private pages, not even in memory: only the two colours.
+        val small = if (thumbnail && !tab.isPrivate) {
+            val w = 360
+            val h = (bmp.height * w / bmp.width).coerceAtLeast(1)
+            Bitmap.createScaledBitmap(bmp, w, h, true).let { if (it === bmp) bmp.copy(Bitmap.Config.ARGB_8888, false) else it }
+        } else {
+            null
+        }
+        Browser.main.post {
+            // Gone to the start page meanwhile: these were the last page's colours.
+            if (tab.isBlank) return@post
+            tab.lastFlat = flat
+            // A busy edge (a picture, not a header bar): plain page colour instead.
+            tab.edgeTop = top
+            if (bottom != null) tab.edgeBottom = bottom
+            if (small != null) {
+                tab.thumbnail = small.asImageBitmap()
+                // Kept for next time the app opens (normal tabs only; private ones never get here).
+                com.verisonder.sonderweb.data.Thumbs.save(Browser.app, tab.url, small)
+                tab.thumbUrl = tab.url
+            }
+            if (!black) {
+                tab.blackTries = 0
+            } else if (look && Browser.current === tab && tab.blackTries < 2) {
+                tab.blackTries++
+                repairSurface(tab, force = true)
+            }
         }
     }
 
@@ -430,7 +509,9 @@ object Delegates {
                     empty()
                     return@accept
                 }
-                if (runCatching { isFlat(bmp) }.getOrDefault(false)) empty()
+                val flat = runCatching { isFlat(bmp) }.getOrDefault(false)
+                bmp.recycle()
+                if (flat) empty()
             }, { empty() })
         }.onFailure { empty() }
     }
@@ -449,26 +530,6 @@ object Delegates {
         Browser.main.postDelayed({
             if (!tab.drawn && Browser.current === tab && onScreen()) repairSurface(tab)
         }, 1500)
-    }
-
-    /** Just loaded and in front, yet all black (or no picture at all): the surface is stuck. */
-    private fun checkBlack(tab: Tab) {
-        if (Browser.current !== tab || tab.covered || !onScreen() || !UrlText.isWeb(tab.url)) return
-        if (!tab.drawn) {
-            repairSurface(tab)
-            return
-        }
-        val view = Browser.host?.geckoViewFor(tab) ?: return
-        val stuck = { Browser.main.post { if (Browser.current === tab) repairSurface(tab, force = true) } }
-        runCatching {
-            view.capturePixels().accept({ bmp: Bitmap? ->
-                val black = bmp == null || bmp.width < 2 || bmp.height < 4 || runCatching {
-                    val c = bmp.getPixel(bmp.width / 2, bmp.height / 3)
-                    ((c shr 16) and 0xFF) + ((c shr 8) and 0xFF) + (c and 0xFF) <= 12 && isFlat(bmp)
-                }.getOrDefault(false)
-                if (black) stuck()
-            }, { stuck() })
-        }.onFailure { stuck() }
     }
 
     /**

@@ -79,8 +79,11 @@ import com.verisonder.sonderweb.core.AddressInput
 import com.verisonder.sonderweb.core.Bangs
 import com.verisonder.sonderweb.core.Resolved
 import com.verisonder.sonderweb.core.UrlText
+import com.verisonder.sonderweb.data.Db
 import com.verisonder.sonderweb.data.SiteIcons
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -232,20 +235,19 @@ private fun SheetSuggestions(ui: UiState, tab: Tab, enter: () -> Float) {
     val text = ui.query.text
     val resolved = remember(text) { AddressInput.resolve(text, Browser.prefs.engine()) }
     // Private tabs are kept apart from your normal history and bookmarks.
-    val rows = remember(text, tab.isPrivate) {
-        when {
-            tab.isPrivate -> emptyList()
-            // Each site once: its latest (or best-matching) page, not every page of it.
-            text.isBlank() && !Browser.prefs.suggestRecent -> emptyList()
-            text.isBlank() -> Browser.db.history("", 200).distinctBy { UrlText.host(it.url) }.take(5).map { it.url to it.title }
-            // Bookmarks each stay (you named them; several can be on one site); history: each site once.
-            else -> {
-                val hosts = HashSet<String>()
-                Browser.suggest(text, 30).filter { (url, _) ->
-                    Browser.marks.isBookmarked(url) || hosts.add(UrlText.host(url))
-                }.take(6)
-            }
-        }
+    // The first ones are there as the sheet opens; while you type they're looked up in the
+    // background, so a long history never holds up the keyboard.
+    val shownFor = remember(tab.isPrivate) { arrayOf(text) }
+    var rows by remember(tab.isPrivate) {
+        mutableStateOf<List<Suggestion>>(if (tab.isPrivate) emptyList() else suggestions(text, Browser.db, Browser.marks))
+    }
+    LaunchedEffect(text, tab.isPrivate) {
+        if (tab.isPrivate || shownFor[0] == text) return@LaunchedEffect
+        val history = Browser.db
+        val saved = Browser.marks
+        val found = withContext(Dispatchers.IO) { runCatching { suggestions(text, history, saved) }.getOrDefault(emptyList()) }
+        shownFor[0] = text
+        rows = found
     }
     val bangHints = remember(text) {
         val first = text.trimStart()
@@ -268,7 +270,7 @@ private fun SheetSuggestions(ui: UiState, tab: Tab, enter: () -> Float) {
         }
         // An address shows that site's own icon once it's known; the globe until then.
         val glyph: @Composable () -> Unit = if (resolved is Resolved.Address) {
-            { SiteGlyph(resolved.url, icon) }
+            { SiteGlyph(resolved.url, icon, typing = true) }
         } else {
             { Glyph(icon, tint = p.accent) }
         }
@@ -280,8 +282,7 @@ private fun SheetSuggestions(ui: UiState, tab: Tab, enter: () -> Float) {
             ui.query = TextFieldValue(t, TextRange(t.length))
         }
     }
-    rows.forEach { (url, title) ->
-        val bookmarked = remember(url) { Browser.marks.isBookmarked(url) }
+    rows.forEach { (url, title, bookmarked) ->
         SheetRow(
             title.ifBlank { UrlText.host(url) },
             row++,
@@ -293,6 +294,24 @@ private fun SheetSuggestions(ui: UiState, tab: Tab, enter: () -> Float) {
             ui.editing = false
             Browser.load(tab, url)
         }
+    }
+}
+
+/** A suggestion: its address, name, and whether it's bookmarked. */
+private data class Suggestion(val url: String, val title: String, val bookmarked: Boolean)
+
+private fun suggestions(text: String, history: Db, saved: Db): List<Suggestion> = when {
+    // Each site once: its latest (or best-matching) page, not every page of it.
+    text.isBlank() && !Browser.prefs.suggestRecent -> emptyList()
+    text.isBlank() -> history.history("", 200).distinctBy { UrlText.host(it.url) }.take(5)
+        .map { Suggestion(it.url, it.title, saved.isBookmarked(it.url)) }
+    // Bookmarks each stay (you named them; several can be on one site); history: each site once.
+    else -> {
+        val hosts = HashSet<String>()
+        Browser.suggest(text, 30, history, saved)
+            .map { (url, title) -> Suggestion(url, title, saved.isBookmarked(url)) }
+            .filter { it.bookmarked || hosts.add(UrlText.host(it.url)) }
+            .take(6)
     }
 }
 
@@ -339,10 +358,14 @@ private fun Glyph(icon: ImageVector, tint: androidx.compose.ui.graphics.Color? =
 
 /** The site's own icon in a small white circle (like the launcher's search), else a plain glyph. */
 @Composable
-private fun SiteGlyph(url: String, fallback: ImageVector) {
+private fun SiteGlyph(url: String, fallback: ImageVector, typing: Boolean = false) {
     val ctx = LocalContext.current
     val host = UrlText.host(url)
-    LaunchedEffect(host) { SiteIcons.load(ctx, host) }
+    LaunchedEffect(host) {
+        // Still typing the address: only once you pause, not for every half-typed name.
+        if (typing) delay(350)
+        SiteIcons.load(ctx, host)
+    }
     val bmp = SiteIcons.icons[host]
     if (bmp == null) {
         Glyph(fallback)

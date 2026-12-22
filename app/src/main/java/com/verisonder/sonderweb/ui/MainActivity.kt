@@ -321,6 +321,11 @@ class MainActivity : ComponentActivity(), Browser.Host {
      */
     private fun wake() {
         val t = Browser.current ?: return
+        // The phone ended its page while you were away: it comes back now, where you were on it.
+        if (t.asleep) {
+            Browser.wakeTab(t)
+            return
+        }
         if (!t.ready || !t.session.isOpen) return
         t.session.setActive(true)
         t.session.setFocused(true)
@@ -336,6 +341,12 @@ class MainActivity : ComponentActivity(), Browser.Host {
             // Once more a bit later, for a page that's slow to come back.
             geckoView.postDelayed({ if (Browser.current === t) com.verisonder.sonderweb.browser.Delegates.checkPainted(t) }, 3500)
         }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // In the back and memory is wanted: the less we hold, the longer the pages stay loaded.
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) com.verisonder.sonderweb.browser.BackPeek.trimMemory()
     }
 
     override fun onDestroy() {

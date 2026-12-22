@@ -1,0 +1,6 @@
+# Compiled ahead of time when the app is installed or updated, instead of while you use it:
+# faster first launches and no stutter the first time each screen opens.
+HSPLcom/verisonder/sonderweb/**->**(**)**
+Lcom/verisonder/sonderweb/**;
+HSPLorg/mozilla/geckoview/**->**(**)**
+HSPLorg/mozilla/gecko/**->**(**)**

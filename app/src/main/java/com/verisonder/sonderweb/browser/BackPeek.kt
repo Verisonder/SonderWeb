@@ -72,6 +72,13 @@ object BackPeek {
         return if (back == null || norm(back) == norm(from) || norm(back) == norm(tab.url)) pic else null
     }
 
+    /** The phone is short of memory and the app is in the back: only the tab you're on keeps its pictures. */
+    fun trimMemory() {
+        val mine = Browser.current?.id
+        pics.keys.removeAll { mine == null || !it.startsWith("$mine ") }
+        left.keys.removeAll { it != mine }
+    }
+
     fun forget(tab: Tab) {
         val prefix = tab.id.toString() + " "
         pics.keys.removeAll { it.startsWith(prefix) }

@@ -51,6 +51,23 @@ class Db(context: Context, name: String = "sonderweb.db") : SQLiteOpenHelper(con
     /** The first profile's: the one Firefox Sync (SonderWeb Sync) follows. */
     private val synced = name == "sonderweb.db"
 
+    init {
+        // Reading (suggestions, history) never waits for a visit being written, or the other way round.
+        setWriteAheadLoggingEnabled(true)
+    }
+
+    /** Runs a small write off the main thread, in order. A full disk loses the visit, not the app. */
+    private fun later(write: () -> Unit) = writer.execute { runCatching { write() } }
+
+    /** Waits for the writes still on their way (before deleting, so a deleted visit can't come back). */
+    internal fun settle() {
+        runCatching { writer.submit { }.get(2, java.util.concurrent.TimeUnit.SECONDS) }
+    }
+
+    private companion object {
+        val writer: java.util.concurrent.ExecutorService = java.util.concurrent.Executors.newSingleThreadExecutor()
+    }
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE history (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL UNIQUE, " +
@@ -91,16 +108,25 @@ class Db(context: Context, name: String = "sonderweb.db") : SQLiteOpenHelper(con
     // ---- History ----
 
     fun visit(url: String, title: String?) {
-        val cv = ContentValues().apply {
-            put("url", url)
-            put("visited", System.currentTimeMillis())
-            put("synced", 0)
-            if (!title.isNullOrBlank()) put("title", title)
+        val now = System.currentTimeMillis()
+        later {
+            val cv = ContentValues().apply {
+                put("url", url)
+                put("visited", now)
+                put("synced", 0)
+                if (!title.isNullOrBlank()) put("title", title)
+            }
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                val n = db.update("history", cv, "url = ?", arrayOf(url))
+                if (n == 0) db.insert("history", null, cv)
+                countVisit(db, url)
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
         }
-        val db = writableDatabase
-        val n = db.update("history", cv, "url = ?", arrayOf(url))
-        if (n == 0) db.insert("history", null, cv)
-        countVisit(db, url)
     }
 
     // ---- Most visited sites (the start page's row): one count per site ----
@@ -144,11 +170,14 @@ class Db(context: Context, name: String = "sonderweb.db") : SQLiteOpenHelper(con
 
     fun setTitle(url: String, title: String) {
         if (title.isBlank()) return
-        val cv = ContentValues().apply {
-            put("title", title)
-            put("synced", 0)
+        later {
+            val cv = ContentValues().apply {
+                put("title", title)
+                put("synced", 0)
+            }
+            // Only when it really changed (pages often report the same title again).
+            writableDatabase.update("history", cv, "url = ? AND title <> ?", arrayOf(url, title))
         }
-        writableDatabase.update("history", cv, "url = ?", arrayOf(url))
     }
 
     fun history(query: String = "", limit: Int = 500): List<HistoryItem> {
@@ -163,6 +192,7 @@ class Db(context: Context, name: String = "sonderweb.db") : SQLiteOpenHelper(con
     }
 
     fun deleteHistory(id: Long) {
+        settle()
         val url = readableDatabase.rawQuery("SELECT url FROM history WHERE id = ?", arrayOf(id.toString()))
             .use { if (it.moveToFirst()) it.getString(0) else null }
         writableDatabase.delete("history", "id = ?", arrayOf(id.toString()))
@@ -170,6 +200,7 @@ class Db(context: Context, name: String = "sonderweb.db") : SQLiteOpenHelper(con
     }
 
     fun clearHistory() {
+        settle()
         writableDatabase.delete("history", null, null)
         runCatching {
             visitsTable(writableDatabase)
@@ -478,8 +509,14 @@ class Db(context: Context, name: String = "sonderweb.db") : SQLiteOpenHelper(con
 
     /** Downloads cut off when the app was closed: they show as failed (and can be retried). */
     fun interruptRunning() {
-        val cv = ContentValues().apply { put("state", DownloadItem.FAILED) }
-        writableDatabase.update("downloads", cv, "state = ?", arrayOf(DownloadItem.RUNNING.toString()))
+        // Only the ones from before now: a download may start before this gets its turn.
+        val now = System.currentTimeMillis()
+        later {
+            val cv = ContentValues().apply { put("state", DownloadItem.FAILED) }
+            writableDatabase.update(
+                "downloads", cv, "state = ? AND added < ?", arrayOf(DownloadItem.RUNNING.toString(), now.toString()),
+            )
+        }
     }
 
     fun downloads(): List<DownloadItem> {

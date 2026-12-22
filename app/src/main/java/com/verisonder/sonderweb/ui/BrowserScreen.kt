@@ -1137,7 +1137,9 @@ fun BarButton(
 
 /** A thin progress line at the top of the bar while a page loads. */
 @Composable
-fun LoadLine(progress: Int, color: androidx.compose.ui.graphics.Color) {
+fun LoadLine(tab: com.verisonder.sonderweb.browser.Tab, color: androidx.compose.ui.graphics.Color) {
+    // Read here, so each step of the loading redraws this line and not the whole bar.
+    val progress = tab.progress
     // Glides to each new value instead of jumping; a fresh load starts again from the left.
     val w = remember { androidx.compose.animation.core.Animatable(0.05f) }
     LaunchedEffect(progress) {

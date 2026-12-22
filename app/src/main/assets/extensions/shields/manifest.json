@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "SonderWeb shields",
-  "version": "1.1",
+  "version": "1.2",
   "description": "Keeps your IP address out of WebRTC, opens real pages instead of AMP copies, and skips tracking redirect links.",
   "browser_specific_settings": { "gecko": { "id": "shields@sonderweb" } },
   "permissions": ["privacy", "webRequest", "webRequestBlocking", "storage", "nativeMessaging", "geckoViewAddons", "<all_urls>"],

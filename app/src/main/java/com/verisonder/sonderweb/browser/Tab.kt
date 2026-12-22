@@ -103,6 +103,20 @@ class Tab(val id: Long, val isPrivate: Boolean, val profile: String = "") {
     /** Address to load the first time this tab is shown (restored tabs load lazily). */
     var pendingUrl: String? = null
 
+    /** Its engine session isn't open yet (a tab from last time) or any more (the phone ended its page
+     *  while you were elsewhere): it opens when you go to the tab. */
+    var asleep = false
+
+    /** With [pendingUrl]: its back/forward pages and scroll position, brought back with it. */
+    var pendingState: GeckoSession.SessionState? = null
+
+    /** When its page crashed lately (elapsed ms), so one that keeps crashing isn't loaded forever. */
+    var crashes: List<Long> = emptyList()
+
+    /** Times its surface was renewed because the page looked all black, with nothing else seen since:
+     *  after two the page really is black. */
+    var blackTries = 0
+
     /** Translation: the page's language, the phone's, and what the page is translated to (null = original). */
     var pageLang: String? = null
     var userLang: String? = null

@@ -429,6 +429,33 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("ask_links", false)
         set(v) = sp.edit().putBoolean("ask_links", v).apply()
 
+    /** Everything about the open tabs in one go (one write to the phone's storage instead of six). */
+    fun saveOpenTabs(
+        urls: List<String>,
+        titles: List<String>,
+        used: List<Long>,
+        profiles: List<String>,
+        colors: List<Pair<Int?, Int?>>,
+        index: Int,
+    ) {
+        sp.edit()
+            .putString(t("tabs"), JSONArray(urls).toString())
+            .putString(t("tab_titles"), JSONArray(titles).toString())
+            .putString(t("tab_used"), JSONArray(used).toString())
+            .putString(t("tab_profiles"), JSONArray(profiles).toString())
+            .putString(t("tab_colors"), colorsJson(colors))
+            .putInt(t("tab_index"), index)
+            .apply()
+    }
+
+    private fun colorsJson(v: List<Pair<Int?, Int?>>): String {
+        val a = JSONArray()
+        v.forEach { (top, bottom) ->
+            a.put(JSONArray().put(top ?: JSONObject.NULL).put(bottom ?: JSONObject.NULL))
+        }
+        return a.toString()
+    }
+
     /** Addresses of the normal (not private) tabs, to reopen next launch. */
     var savedTabs: List<String>
         get() {
@@ -465,13 +492,7 @@ class Prefs(context: Context) {
                 }
             }.getOrDefault(emptyList())
         }
-        set(v) {
-            val a = JSONArray()
-            v.forEach { (top, bottom) ->
-                a.put(JSONArray().put(top ?: JSONObject.NULL).put(bottom ?: JSONObject.NULL))
-            }
-            sp.edit().putString(t("tab_colors"), a.toString()).apply()
-        }
+        set(v) = sp.edit().putString(t("tab_colors"), colorsJson(v)).apply()
 
     /** When each saved tab was last used (ms), in the order of [savedTabs]. */
     var savedTabUsed: List<Long>

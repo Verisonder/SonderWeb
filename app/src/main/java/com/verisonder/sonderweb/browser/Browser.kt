@@ -42,11 +42,11 @@ object Browser {
         get() = if (prefs.splitBookmarks) dbOf(Profiles.current) else mainDb
 
     /** Address-bar suggestions: bookmarks first, then history (each from where it's kept). */
-    fun suggest(query: String, limit: Int = 6): List<Pair<String, String>> {
+    fun suggest(query: String, limit: Int = 6, history: Db = db, saved: Db = marks): List<Pair<String, String>> {
         if (query.isBlank()) return emptyList()
         val seen = LinkedHashMap<String, String>()
-        if (prefs.suggestBookmarks) marks.bookmarks(query).take(limit).forEach { seen[it.url] = it.title }
-        if (prefs.suggestHistory) db.history(query, limit * 2).forEach { if (seen.size < limit) seen.putIfAbsent(it.url, it.title) }
+        if (prefs.suggestBookmarks) saved.bookmarks(query).take(limit).forEach { seen[it.url] = it.title }
+        if (prefs.suggestHistory) history.history(query, limit * 2).forEach { if (seen.size < limit) seen.putIfAbsent(it.url, it.title) }
         return seen.entries.take(limit).map { it.key to it.value }
     }
 
@@ -263,7 +263,13 @@ object Browser {
         Delegates.attach(tab)
         val at = opener?.let { tabs.indexOf(it) }?.takeIf { it >= 0 }?.plus(1) ?: tabs.size
         tabs.add(at, tab)
-        if (open) {
+        if (open && lazy && !url.isNullOrBlank()) {
+            // Not on screen: its engine session only opens once you go to it.
+            tab.asleep = true
+            tab.pendingUrl = url
+            tab.pendingState = state
+            tab.url = url
+        } else if (open) {
             tab.session.open(runtime)
             tab.ready = true
             if (state != null && !url.isNullOrBlank()) {
@@ -272,12 +278,8 @@ object Browser {
                 tab.session.restoreState(state)
                 tab.url = url
             } else if (!url.isNullOrBlank()) {
-                if (lazy) {
-                    tab.pendingUrl = url
-                } else {
-                    tab.loading = true
-                    tab.session.loadUri(url)
-                }
+                tab.loading = true
+                tab.session.loadUri(url)
                 tab.url = url
             }
         } else {
@@ -285,7 +287,7 @@ object Browser {
         }
         if (select) select(tab)
         if (url.isNullOrBlank() && open) dropSpareBlanks(tab)
-        saveTabs()
+        saveSoon()
         return tab
     }
 
@@ -311,8 +313,8 @@ object Browser {
         tab.lastUsed = System.currentTimeMillis()
         if (old?.isPrivate != tab.isPrivate) applyDns()
         Bar.show()
-        if (tab.ready) activate(tab)
-        saveTabs()
+        if (tab.ready || tab.asleep) activate(tab)
+        saveSoon()
     }
 
     /** The engine opens sessions it asked for itself, a moment after we hand them over. */
@@ -330,14 +332,61 @@ object Browser {
     }
 
     private fun activate(tab: Tab) {
+        if (tab.asleep) {
+            tab.asleep = false
+            if (!tab.session.isOpen) tab.session.open(runtime)
+            tab.ready = true
+            // Its page ended while it was in the engine view: the view has to be handed it again.
+            host?.mainView()?.takeIf { it.session === tab.session }?.let { view ->
+                runCatching {
+                    view.releaseSession()
+                    view.setSession(tab.session)
+                }
+            }
+        }
         tab.session.setActive(true)
         runCatching { runtime.webExtensionController.setTabActive(tab.session, true) }
+        val state = tab.pendingState
+        tab.pendingState = null
         tab.pendingUrl?.let {
             tab.pendingUrl = null
             // Loading from now on: the session's own empty first page isn't the start page.
             tab.loading = true
-            tab.session.loadUri(it)
+            tab.startedPage = false
+            tab.covered = true
+            if (state != null) tab.session.restoreState(state) else tab.session.loadUri(it)
         }
+    }
+
+    /** Opens a sleeping tab that is on screen (see [Tab.asleep]). */
+    fun wakeTab(tab: Tab) {
+        if (tab.asleep && current === tab) activate(tab)
+    }
+
+    /**
+     * The page's process is gone and you aren't looking at it: the tab waits, using no memory,
+     * and its page comes back (with its back and forward pages) when you go to it.
+     */
+    fun putToSleep(tab: Tab) {
+        if (tab.session.isOpen) tab.session.close()
+        if (mini === tab) mini = null
+        // Asked for but not opened yet: that address stays the one to open.
+        if (tab.pendingUrl == null && tab.url.isNotEmpty()) {
+            tab.pendingState = stateOf(tab)
+            tab.pendingUrl = tab.url
+        }
+        tab.asleep = true
+        tab.ready = false
+        tab.loading = false
+        tab.canGoBack = false
+        tab.canGoForward = false
+        tab.retryUrl = null
+        tab.drawn = true
+    }
+
+    /** What the engine last told us about the tab's pages, if it is about the page it's on now. */
+    fun stateOf(tab: Tab): GeckoSession.SessionState? = tab.state?.takeIf { s ->
+        runCatching { s.getOrNull(s.currentIndex)?.uri == tab.url }.getOrDefault(false)
     }
 
     fun close(tab: Tab) {
@@ -358,7 +407,14 @@ object Browser {
         }
         if (tab.session.isOpen) tab.session.close()
         if (tabs.isEmpty()) newTab(null, isPrivate = false)
-        saveTabs()
+        saveSoon()
+    }
+
+    /** Closes several tabs, the one on screen last: otherwise each next one would open just to close. */
+    private fun closeTabs(list: List<Tab>) {
+        val here = current
+        list.filter { it !== here }.forEach { close(it) }
+        list.filter { it === here }.forEach { close(it) }
     }
 
     // ---- Closing with Undo, and recently closed tabs ----
@@ -381,7 +437,7 @@ object Browser {
 
     private fun closedOf(tab: Tab) = Closed(
         tab.pendingUrl ?: tab.url, tab.title, tab.isPrivate, tab.profile, tabs.indexOf(tab),
-        tab.openerId, tab.state, tab === current,
+        tab.openerId, tab.pendingState ?: tab.state, tab === current,
     )
 
     /** Keeps a closed normal tab for the start page's "Recently closed" (newest first, 12 at most). */
@@ -404,7 +460,7 @@ object Browser {
     /** You closed tabs (tab list, swipe, Close all): they close, and a notice offers Undo. */
     fun closeByUser(closing: List<Tab>) {
         val gone = closing.filter { it in tabs && !it.isBlank }.map { closedOf(it) }
-        closing.forEach { close(it) }
+        closeTabs(closing)
         if (gone.isEmpty()) return
         gone.forEach { keepClosed(it) }
         val text = if (gone.size == 1) "Tab closed" else "${gone.size} tabs closed"
@@ -415,7 +471,10 @@ object Browser {
     }
 
     fun reopen(c: Closed) {
-        val tab = newTab(c.url, c.isPrivate, select = c.wasCurrent, profile = c.profile, state = c.state)
+        // Only the one you were on loads now; the others when you go to them.
+        val tab = newTab(c.url, c.isPrivate, select = c.wasCurrent, lazy = !c.wasCurrent, profile = c.profile, state = c.state)
+        if (tab.title.isEmpty()) tab.title = c.title
+        if (!c.isPrivate) loadThumb(tab, c.url)
         tab.openerId = c.openerId?.takeIf { id -> tabs.any { it.id == id } }
         val from = tabs.indexOf(tab)
         val to = c.index.coerceIn(0, tabs.size - 1)
@@ -457,7 +516,7 @@ object Browser {
         if (site.isEmpty()) return
         val open = tabs.filter { !it.isPrivate && siteOf(it.url) == site }
         val hosts = open.map { UrlText.host(it.url) }.toSet()
-        open.forEach { close(it) }
+        closeTabs(open)
         val flags = org.mozilla.geckoview.StorageController.ClearFlags.SITE_DATA
         runCatching { runtime.storageController.clearDataFromBaseDomain(site, flags) }
         hosts.forEach { h -> runCatching { runtime.storageController.clearDataFromHost(h, flags) } }
@@ -484,7 +543,7 @@ object Browser {
     }
 
     fun closeAll(isPrivate: Boolean) {
-        tabs.filter { it.isPrivate == isPrivate }.forEach { close(it) }
+        closeTabs(tabs.filter { it.isPrivate == isPrivate })
     }
 
     /**
@@ -581,8 +640,9 @@ object Browser {
         }
         tab.url = url
         tab.loading = true
+        tab.pendingState = null
         if (tab.ready) tab.session.loadUri(url) else tab.pendingUrl = url
-        if (current !== tab) select(tab)
+        if (current !== tab) select(tab) else wakeTab(tab)
     }
 
     /** The tab that opened this one (a link that opened in a new tab), if it is still open. */
@@ -641,8 +701,12 @@ object Browser {
         tab.title = ""
         tab.loading = false
         tab.pendingUrl = null
+        tab.pendingState = null
         tab.covered = true
         tab.startedPage = false
+        // The next site isn't held back waiting for this one's colours.
+        tab.edgeTop = null
+        tab.edgeBottom = null
         if (tab.ready) tab.session.loadUri("about:blank")
     }
 
@@ -684,6 +748,10 @@ object Browser {
      * surface it draws into can go blank, and reloading alone then just loads into nothing.
      */
     fun refresh(tab: Tab) {
+        if (tab.asleep) {
+            wakeTab(tab)
+            return
+        }
         if (!tab.ready) return
         // The page's process is gone: open it again (that loads the address too).
         if (!tab.session.isOpen) {
@@ -712,20 +780,33 @@ object Browser {
 
     // ---- Persistence (normal tabs only) ----
 
+    /** The open tabs are saved now. */
     fun saveTabs() {
         if (!started) return
+        main.removeCallbacks(saving)
         writeTabs(tabs.filter { !it.isPrivate && UrlText.isWeb(it.pendingUrl ?: it.url) })
+    }
+
+    private val saving = Runnable { saveTabs() }
+
+    /** Saves the open tabs in a moment: opening a page changes them several times in a row. */
+    fun saveSoon() {
+        if (!started) return
+        main.removeCallbacks(saving)
+        main.postDelayed(saving, 400)
     }
 
     /** Saves these tabs as the open tabs (of the profile [Prefs.scope] points at). */
     private fun writeTabs(kept: List<Tab>) {
-        prefs.savedTabs = kept.map { it.pendingUrl ?: it.url }
-        prefs.savedTabTitles = kept.map { it.title }
-        prefs.savedTabUsed = kept.map { it.lastUsed }
-        prefs.savedTabProfiles = kept.map { it.profile }
-        // Their page colours too, so a reopened tab is covered in its own colours until it draws.
-        prefs.savedTabColors = kept.map { it.edgeTop to it.edgeBottom }
-        prefs.savedTabIndex = kept.indexOf(current).coerceAtLeast(0)
+        prefs.saveOpenTabs(
+            urls = kept.map { it.pendingUrl ?: it.url },
+            titles = kept.map { it.title },
+            used = kept.map { it.lastUsed },
+            profiles = kept.map { it.profile },
+            // Their page colours too, so a reopened tab is covered in its own colours until it draws.
+            colors = kept.map { it.edgeTop to it.edgeBottom },
+            index = kept.indexOf(current).coerceAtLeast(0),
+        )
         // Each tab's picture saved under the address it will reopen with.
         kept.forEach { t ->
             val url = t.pendingUrl ?: t.url
@@ -733,6 +814,17 @@ object Browser {
             if (pic != null && t.thumbUrl != url) {
                 com.verisonder.sonderweb.data.Thumbs.save(app, url, pic.asAndroidBitmap())
                 t.thumbUrl = url
+            }
+        }
+    }
+
+    /** The tab's picture from last time, unless it has a newer one. */
+    private fun loadThumb(tab: Tab, url: String) {
+        if (tab.thumbnail != null) return
+        com.verisonder.sonderweb.data.Thumbs.load(app, url) { bmp ->
+            if (tab.thumbnail == null) {
+                tab.thumbnail = bmp.asImageBitmap()
+                tab.thumbUrl = url
             }
         }
     }
@@ -764,12 +856,8 @@ object Browser {
             // Its title and picture from last time, so the tab switcher shows the real thing.
             titles.getOrNull(i)?.let { tab.title = it }
             used.getOrNull(i)?.takeIf { it > 0 }?.let { tab.lastUsed = it }
-            com.verisonder.sonderweb.data.Thumbs.load(app, url) { bmp ->
-                if (tab.thumbnail == null) {
-                    tab.thumbnail = bmp.asImageBitmap()
-                    tab.thumbUrl = url
-                }
-            }
+            // As the app starts, the page comes first and the pictures a moment later.
+            if (fresh) main.postDelayed({ if (tab in tabs) loadThumb(tab, url) }, 1200) else loadThumb(tab, url)
         }
         if (fresh) {
             // Pictures of every profile's tabs are kept, not only this one's.
@@ -872,7 +960,10 @@ object Browser {
         // Shared tabs: its own tabs close.
         tabs.filter { !it.isPrivate && it.profile == id }.forEach { close(it) }
         Profiles.contextId(id)?.let { runCatching { runtime.storageController.clearDataForSessionContext(it) } }
-        dbs.remove(id)?.close()
+        dbs.remove(id)?.let {
+            it.settle()
+            it.close()
+        }
         app.deleteDatabase(Profiles.dbName(id))
         prefs.forgetProfile(id)
         Profiles.remove(id)

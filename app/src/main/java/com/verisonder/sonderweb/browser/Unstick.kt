@@ -77,7 +77,7 @@ object Unstick {
     }
 
     private fun check(tab: Tab, token: Int) {
-        if (token != tab.watchToken || tab.watchMoved) return
+        if (token != tab.watchToken || tab.watchMoved || tab.asleep) return
         if (Browser.current !== tab || tab !in Browser.tabs) return
         when (tab.watchStage) {
             0 -> {

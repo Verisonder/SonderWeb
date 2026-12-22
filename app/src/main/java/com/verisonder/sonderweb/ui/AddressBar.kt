@@ -178,7 +178,7 @@ private fun BarBody(ui: UiState, tab: Tab?, top: Boolean) {
         // Floating: keep the line off the rounded ends so it never shows as a stray corner.
         val lineInset = if (floating) Modifier.padding(horizontal = 24.dp) else Modifier
         if (!top) {
-            if (showLoad) Box(lineInset) { LoadLine(tab!!.progress, p.accent) } else Spacer(Modifier.height(2.dp))
+            if (showLoad) Box(lineInset) { LoadLine(tab!!, p.accent) } else Spacer(Modifier.height(2.dp))
         }
         // Find in page slides in over the bar's usual buttons, and back out.
         AnimatedContent(
@@ -237,7 +237,7 @@ private fun BarBody(ui: UiState, tab: Tab?, top: Boolean) {
         }
         }
         if (top) {
-            if (showLoad) Box(lineInset) { LoadLine(tab!!.progress, p.accent) } else Spacer(Modifier.height(2.dp))
+            if (showLoad) Box(lineInset) { LoadLine(tab!!, p.accent) } else Spacer(Modifier.height(2.dp))
         }
     }
 }

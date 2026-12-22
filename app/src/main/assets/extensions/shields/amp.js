@@ -1,8 +1,6 @@
 // De-AMP: an AMP page names the real page it's a copy of; go there instead.
 (() => {
   const go = () => {
-    const html = document.documentElement;
-    if (!html || !(html.hasAttribute("amp") || html.hasAttribute("⚡"))) return;
     const link = document.querySelector('head > link[rel="canonical"][href]');
     if (!link) return;
     let target;
@@ -15,17 +13,20 @@
     } catch (e) {}
     location.replace(target.href);
   };
-  const start = () => {
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", go, { once: true });
-    } else {
+  const check = () => {
+    // Nearly every page stops here, without asking the browser anything.
+    const html = document.documentElement;
+    if (!html || !(html.hasAttribute("amp") || html.hasAttribute("⚡"))) return;
+    // Off in the browser's settings: leave AMP pages alone.
+    try {
+      browser.storage.local.get("amp").then((r) => { if (r.amp !== false) go(); }, go);
+    } catch (e) {
       go();
     }
   };
-  // Off in the browser's settings: leave AMP pages alone.
-  try {
-    browser.storage.local.get("amp").then((r) => { if (r.amp !== false) start(); }, start);
-  } catch (e) {
-    start();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", check, { once: true });
+  } else {
+    check();
   }
 })();
