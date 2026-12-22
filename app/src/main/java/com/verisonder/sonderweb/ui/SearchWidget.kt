@@ -230,6 +230,7 @@ class SearchWidget : AppWidgetProvider() {
             paint(R.id.widget_label, "setTextColor", TEXT, look.text)
 
             val iconRole = if (look.mono) ICON else ACCENT
+            fun dp(value: Float): Int = Math.round(value * context.resources.displayMetrics.density)
 
             // Your apps, in their own colours (not tinted), and the microphone and picture button (in
             // the icon colour): on the left after the logo or on the right, in your order. An
@@ -257,6 +258,8 @@ class SearchWidget : AppWidgetProvider() {
                         if (Build.VERSION.SDK_INT >= 31) {
                             v.setViewLayoutWidth(view, 50f, TypedValue.COMPLEX_UNIT_DIP)
                             v.setViewLayoutHeight(view, 26f, TypedValue.COMPLEX_UNIT_DIP)
+                            // The home screen reuses the view: an app that was here had other room around it.
+                            v.setViewPadding(view, dp(6f), 0, dp(6f), 0)
                         }
                         if (clickable) {
                             v.setOnClickPendingIntent(view, if (voice) open(context, VOICE, 2) else open(context, IMAGE, 3))
@@ -288,8 +291,16 @@ class SearchWidget : AppWidgetProvider() {
                     v.setContentDescription(view, WidgetIcons.label(context, app))
                     if (Build.VERSION.SDK_INT >= 31) {
                         val size = (app.size ?: look.appSize).toFloat()
-                        v.setViewLayoutWidth(view, size + 12f, TypedValue.COMPLEX_UNIT_DIP)
-                        v.setViewLayoutHeight(view, size, TypedValue.COMPLEX_UNIT_DIP)
+                        // Easy to hit: the touch area is as tall as the pill, and the first app after
+                        // "Search" reaches further towards it (unless there are many). The icon itself
+                        // keeps its size and place.
+                        val wider = if (!app.left && i == 0 && list.size <= 3) 14f else 0f
+                        val height = maxOf(size, PILL)
+                        val above = dp((height - size) / 2f)
+                        v.setViewLayoutWidth(view, size + 12f + wider, TypedValue.COMPLEX_UNIT_DIP)
+                        v.setViewLayoutHeight(view, height, TypedValue.COMPLEX_UNIT_DIP)
+                        val rtl = context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+                        v.setViewPadding(view, dp(if (rtl) 6f else 6f + wider), above, dp(if (rtl) 6f + wider else 6f), above)
                     }
                     val index = look.apps.indexOf(app)
                     if (clickable) v.setOnClickPendingIntent(view, launch(context, app, 100 + id * WidgetApp.MAX + index))
@@ -303,6 +314,9 @@ class SearchWidget : AppWidgetProvider() {
             }
             return v
         }
+
+        /** The pill's height (dp), see widget_search.xml. */
+        private const val PILL = 50f
 
         // Four apps and the two buttons can all be on one side.
         private val APP_VIEWS = intArrayOf(
