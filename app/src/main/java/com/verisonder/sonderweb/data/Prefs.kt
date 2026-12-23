@@ -105,6 +105,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("clean_ddg", true)
         set(v) = sp.edit().putBoolean("clean_ddg", v).apply()
 
+    /** The engine may connect ahead right now (see SearchReady): put back if the app closed meanwhile. */
+    var connectingAhead: Boolean
+        get() = sp.getBoolean("connecting_ahead", false)
+        set(v) = sp.edit().putBoolean("connecting_ahead", v).apply()
+
     var httpsOnly: Boolean
         get() = sp.getBoolean("https_only", true)
         set(v) = sp.edit().putBoolean("https_only", v).apply()

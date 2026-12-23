@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.verisonder.sonderweb.browser.Browser
+import com.verisonder.sonderweb.browser.SearchReady
 import com.verisonder.sonderweb.browser.Tab
 import com.verisonder.sonderweb.core.AddressInput
 import com.verisonder.sonderweb.core.Bangs
@@ -116,6 +117,8 @@ fun SearchSheet(ui: UiState, tab: Tab?, top: Boolean) {
     // Opening: the sheet rises out of the bar and settles, then its rows follow one after another.
     val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 300f)) }
+    // While you type, the connection to the search engine is already being made.
+    LaunchedEffect(Unit) { if (tab != null) SearchReady.connect(tab) }
     val radius = 32.dp
     Column(
         Modifier

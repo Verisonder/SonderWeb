@@ -10,7 +10,8 @@ import org.mozilla.geckoview.WebRequestError
  * Pages that failed to load only because the network wasn't there: the app was away (the phone
  * cuts a background app's network) or had just come back (the connection or VPN still waking up).
  * They load again by themselves once you're in the app and online, instead of staying on the
- * error page until you refresh.
+ * error page until you refresh. A search or address you just typed also gets one more try when
+ * the network drops it.
  */
 object Retry {
     /** How long after coming back a failed load still counts as "the network waking up". */
@@ -38,12 +39,26 @@ object Retry {
         tab.loadFailed = true
         if (uri == null || !UrlText.isWeb(uri) || code !in network) return
         val now = System.currentTimeMillis()
-        if (inFront && now - backAt > GRACE) return
+        val waking = !inFront || now - backAt <= GRACE
+        // While you're using the app: only what you just searched for or typed, once.
+        if (!waking && !worthAnother(tab, uri, code)) return
+        tab.retryOnce = !waking
         if (tab.retryUrl != uri) {
             tab.retryUrl = uri
             tab.retries = 0
         }
         if (inFront) schedule(tab)
+    }
+
+    /**
+     * Whether a search or address you just opened failed because of a hiccup. An address that
+     * doesn't exist is answered quickly; a lookup that took seconds was lost on the way.
+     */
+    private fun worthAnother(tab: Tab, uri: String, code: Int): Boolean {
+        val asked = tab.askedUrl ?: return false
+        if (UrlText.host(uri) != UrlText.host(asked) || !online()) return false
+        val took = android.os.SystemClock.elapsedRealtime() - tab.askedAt
+        return code != WebRequestError.ERROR_UNKNOWN_HOST || took > 3000
     }
 
     /** A load finished. After a failure this is the error page finishing: keep trying. */
@@ -55,6 +70,7 @@ object Retry {
         if (success) {
             tab.retryUrl = null
             tab.retries = 0
+            tab.askedUrl = null
         }
     }
 
@@ -71,7 +87,7 @@ object Retry {
 
     private fun schedule(tab: Tab) {
         val n = tab.retries
-        if (n >= waits.size) {
+        if (n >= (if (tab.retryOnce) 1 else waits.size)) {
             tab.retryUrl = null
             return
         }

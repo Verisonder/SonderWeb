@@ -75,6 +75,14 @@ class Tab(val id: Long, val isPrivate: Boolean, val profile: String = "") {
     var retryUrl: String? = null
     var retries = 0
 
+    /** The search or address you just opened here, and when (elapsed ms), until it has loaded: if
+     *  the network drops it, it's tried once more by itself. */
+    var askedUrl: String? = null
+    var askedAt = 0L
+
+    /** [retryUrl] gets one more try, not several. */
+    var retryOnce = false
+
     /** The last load failed (its error page is what finishes loading next). */
     var loadFailed = false
 

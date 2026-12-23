@@ -145,6 +145,7 @@ object Browser {
         Bar.setMode(prefs.barHide)
         runtime = GeckoRuntime.create(app, settings)
         applyHardening()
+        SearchReady.start()
         Extensions.setup()
         Ublock.install(runtime)
         Look.install(runtime)
@@ -641,6 +642,8 @@ object Browser {
         tab.url = url
         tab.loading = true
         tab.pendingState = null
+        tab.askedUrl = url
+        tab.askedAt = android.os.SystemClock.elapsedRealtime()
         if (tab.ready) tab.session.loadUri(url) else tab.pendingUrl = url
         if (current !== tab) select(tab) else wakeTab(tab)
     }
