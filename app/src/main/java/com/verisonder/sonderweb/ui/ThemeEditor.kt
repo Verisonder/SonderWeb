@@ -89,6 +89,7 @@ import com.verisonder.sonderweb.core.SitesStyle
 import com.verisonder.sonderweb.core.SonderThemes
 import com.verisonder.sonderweb.core.StartArt
 import com.verisonder.sonderweb.core.TabsStyle
+import com.verisonder.sonderweb.core.ThemeChanges
 import com.verisonder.sonderweb.core.ThemeFont
 import com.verisonder.sonderweb.core.ThemeIcons
 import com.verisonder.sonderweb.core.ThemePart
@@ -797,8 +798,12 @@ internal fun MyThemesPage(ui: UiState, onTheme: (Listed) -> Unit, onOptions: () 
                         Row(Modifier.padding(top = 2.dp)) {
                             Small("Edit", p.accentInk) { ui.draft = ThemeDraft(t, t.name, isNew = false) }
                             if (Community.open) Small("Share", p.accentInk) {
+                                val (near, changes) = ThemeChanges.nearest(t, SonderThemes.all + SonderThemes.Plain)
                                 when {
-                                    Community.isOurs(t) -> Browser.host?.toast("Change something in it first")
+                                    // Stricter than for yourself: new colours alone don't make it another theme.
+                                    changes < ThemeChanges.TO_SHARE -> Browser.host?.toast(
+                                        "Too much like ${near.name}. Change ${ThemeChanges.TO_SHARE - changes} more to share it, like the font, bar or clock",
+                                    )
                                     Community.isHere(t) -> Browser.host?.toast("This one is in Community themes already")
                                     else -> sharing = t
                                 }
