@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -122,7 +123,8 @@ internal fun Modifier.surface(s: SurfaceSpec, corner: Dp, color: Color, line: Co
                 s.shade == Shade.SOFT && !glass -> Modifier.shadow(12.dp, shape)
                 s.shade == Shade.HARD -> Modifier.drawBehind {
                     val d = HardDrop.toPx()
-                    drawRoundRect(line, topLeft = Offset(d, d), cornerRadius = CornerRadius(corner.toPx()))
+                    // (Its size has to be said: left out, it stops at the surface's own edge.)
+                    drawRoundRect(line, topLeft = Offset(d, d), size = size, cornerRadius = CornerRadius(corner.toPx()))
                 }
                 else -> Modifier
             },
@@ -352,21 +354,22 @@ private fun StripButton(item: BarItem, ui: UiState, tab: Tab?, look: ThemeSpec, 
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            when {
+            // With names under them, every icon gets the same height, so the names line up.
+            Box(if (s.labels) Modifier.height(30.dp).wrapContentSize(unbounded = true) else Modifier, contentAlignment = Alignment.Center) { when {
                 item == BarItem.TABS -> CompositionLocalProvider(LocalPalette provides p.copy(mute = p.text)) {
                     TabCountButton(Browser.countFor(tab?.isPrivate ?: false), top = top, width = 42.dp) {
                         tab?.let { Delegates.capture(it) }
                         ui.panel = Panel.Tabs
                     }
                 }
-                own && tab != null -> ProfileHomeButton(ui, tab, top)
+                own && tab != null -> if (s.labels) Scaled(0.72f) { ProfileHomeButton(ui, tab, top, plain = true) } else ProfileHomeButton(ui, tab, top)
                 else -> Icon(
                     stripIcon(item, look.icons, stop = item == BarItem.RELOAD && tab?.loading == true),
                     if (s.labels) null else label(item),
                     tint = ink,
                     modifier = Modifier.size(24.dp).alpha(if (on) 1f else 0.38f),
                 )
-            }
+            } }
             if (s.labels) {
                 Text(
                     label(item),
@@ -375,8 +378,7 @@ private fun StripButton(item: BarItem, ui: UiState, tab: Tab?, look: ThemeSpec, 
                     lineHeight = 14.sp,
                     maxLines = 1,
                     softWrap = false,
-                    // The tabs square has room around it already.
-                    modifier = Modifier.padding(top = if (item == BarItem.TABS) 0.dp else 4.dp).alpha(if (on) 1f else 0.38f),
+                    modifier = Modifier.padding(top = 4.dp).alpha(if (on) 1f else 0.38f),
                 )
             }
         }
@@ -395,7 +397,8 @@ private fun press(item: BarItem, ui: UiState, tab: Tab) {
         BarItem.HOME -> Browser.goHome(tab)
         BarItem.RELOAD -> if (tab.loading) tab.session.stop() else Browser.refresh(tab)
         BarItem.SEARCH -> startEditing(ui, tab)
-        BarItem.NEW_TAB -> Browser.newTab(null, isPrivate = tab.isPrivate)
+        // On an empty tab already: the search, not another empty tab.
+        BarItem.NEW_TAB -> if (tab.isBlank) startEditing(ui, tab) else Browser.newTab(null, isPrivate = tab.isPrivate)
         BarItem.PRIVATE -> Browser.newTab(null, isPrivate = true)
         BarItem.BOOKMARKS -> ui.panel = Panel.Bookmarks
         BarItem.HISTORY -> ui.panel = Panel.History

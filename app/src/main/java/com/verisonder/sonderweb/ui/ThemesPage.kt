@@ -274,7 +274,7 @@ internal fun ThemeInTheWay(ui: UiState) {
 
 /** The accent for text and thin lines on [Palette.bg] and [Palette.field]: a theme's accent can be
  *  too close to them to read, then it's the text's own colour. */
-private val Palette.accentInk: androidx.compose.ui.graphics.Color
+internal val Palette.accentInk: androidx.compose.ui.graphics.Color
     get() = if (com.verisonder.sonderweb.core.contrast(accent.argb(), field.argb()) >= 3.0) accent else text
 
 private fun androidx.compose.ui.graphics.Color.argb(): Int =

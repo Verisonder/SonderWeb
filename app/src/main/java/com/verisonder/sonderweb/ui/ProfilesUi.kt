@@ -145,7 +145,7 @@ fun PrivateAvatar(size: Dp, modifier: Modifier = Modifier) {
  *  In private tabs (profiles don't apply there) a tap asks before going to the start page: a
  *  stray tap must not lose the page you're on. */
 @Composable
-fun ProfileHomeButton(ui: UiState, tab: Tab, top: Boolean) {
+fun ProfileHomeButton(ui: UiState, tab: Tab, top: Boolean, plain: Boolean = false) {
     val haptics = LocalHapticFeedback.current
     val p = LocalPalette.current
     var askHome by remember { mutableStateOf(false) }
@@ -163,7 +163,8 @@ fun ProfileHomeButton(ui: UiState, tab: Tab, top: Boolean) {
     // from its top (the 2 dp loading line + 8 dp).
     Box(
         Modifier
-            .padding(start = 4.dp)
+            // [plain]: on its own in a theme's button, not beside the address.
+            .padding(start = if (plain) 0.dp else 4.dp)
             .size(44.dp)
             .padding(2.dp)
             .clip(CircleShape)

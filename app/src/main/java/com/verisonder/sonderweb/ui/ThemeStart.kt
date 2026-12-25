@@ -46,10 +46,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,6 +78,17 @@ import kotlinx.coroutines.delay
 
 /** The pixel theme's digits: in its letters a 5 looks like an S. */
 private val PixelDigits = FontFamily(Font(R.font.clock_silkscreen))
+
+/** [text] with its numbers in digits that can be told apart (see [PixelDigits]). */
+private fun clearDigits(text: String, look: ThemeSpec): AnnotatedString = buildAnnotatedString {
+    text.forEach { c ->
+        if (look.font == ThemeFont.PIXEL && c in '0'..'9') {
+            withStyle(SpanStyle(fontFamily = PixelDigits, fontSize = 14.sp)) { append(c) }
+        } else {
+            append(c)
+        }
+    }
+}
 
 /** The space a theme's strip takes on [edge], with its margins. */
 private fun ThemeSpec.room(edge: Edge): Dp {
@@ -160,7 +175,7 @@ internal fun ThemeStart(ui: UiState, tab: Tab?, look: ThemeSpec, small: Boolean)
                     }
                     // In the clock's window already.
                     StartBlock.DATE -> if (prefs.showClock && !window) {
-                        Text(date, color = p.text, fontSize = 17.sp)
+                        Text(clearDigits(date, look), color = p.text, fontSize = 17.sp)
                         Spacer(Modifier.height(30.dp))
                     }
                     StartBlock.SEARCH -> {
@@ -238,7 +253,7 @@ private fun Clock(time: String, date: String?, look: ThemeSpec) {
             Text("Clock", color = p.bg, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().background(p.line).padding(horizontal = 14.dp, vertical = 7.dp))
             Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(time, color = p.text, fontSize = 72.sp, lineHeight = 78.sp, fontFamily = digits, letterSpacing = (-4).sp, maxLines = 1)
-                if (date != null) Text(date, color = p.text, fontSize = 16.sp)
+                if (date != null) Text(clearDigits(date, look), color = p.text, fontSize = 16.sp)
             }
         }
     }

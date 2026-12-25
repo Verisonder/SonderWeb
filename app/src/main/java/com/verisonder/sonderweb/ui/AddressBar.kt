@@ -143,7 +143,7 @@ fun AddressBar(ui: UiState, tab: Tab?, top: Boolean, look: ThemeSpec? = null) {
             exit = fadeOut(tween(150)) +
                 scaleOut(tween(190, easing = FastOutSlowInEasing), 0.94f, TransformOrigin(0.5f, if (top) 0f else 1f)) +
                 slideOutVertically(tween(190, easing = FastOutSlowInEasing)) { if (top) -it / 10 else it / 10 },
-        ) { SearchSheet(ui, tab, top) }
+        ) { androidx.compose.runtime.CompositionLocalProvider(LocalLook provides look) { SearchSheet(ui, tab, top) } }
     }
 }
 

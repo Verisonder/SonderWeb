@@ -73,12 +73,18 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.verisonder.sonderweb.R
 import com.verisonder.sonderweb.browser.Browser
 import com.verisonder.sonderweb.browser.SearchReady
 import com.verisonder.sonderweb.browser.Tab
 import com.verisonder.sonderweb.core.AddressInput
 import com.verisonder.sonderweb.core.Bangs
 import com.verisonder.sonderweb.core.Resolved
+import com.verisonder.sonderweb.core.Fill
+import com.verisonder.sonderweb.core.Shade
+import com.verisonder.sonderweb.core.ThemeFont
+import com.verisonder.sonderweb.core.ThemeIcons
+import com.verisonder.sonderweb.core.ThemeSpec
 import com.verisonder.sonderweb.core.UrlText
 import com.verisonder.sonderweb.data.Db
 import com.verisonder.sonderweb.data.SiteIcons
@@ -87,6 +93,13 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
+
+/** The theme the search is drawn in; null = the app's own look. */
+internal val LocalLook = androidx.compose.runtime.staticCompositionLocalOf<ThemeSpec?> { null }
+
+/** Addresses in a pixel theme: a plain font, so a 5 isn't taken for an S. */
+@Composable
+private fun addressFont() = if (LocalLook.current?.font == ThemeFont.PIXEL) InterFonts else null
 
 /**
  * Typing an address or a search: a sheet that sits on the keyboard (or under the top edge),
@@ -119,7 +132,16 @@ fun SearchSheet(ui: UiState, tab: Tab?, top: Boolean) {
     LaunchedEffect(Unit) { enter.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 300f)) }
     // While you type, the connection to the search engine is already being made.
     LaunchedEffect(Unit) { if (tab != null) SearchReady.connect(tab) }
-    val radius = 32.dp
+    // In a theme it carries on from the theme's bar: its corners, colours and borders.
+    val look = LocalLook.current
+    val docked = look != null && !look.mainStrip.floating
+    val radius = if (look == null) 32.dp else if (docked) 0.dp else (look.mainStrip.corner + 8).dp
+    val edge = if (docked) look!!.surface.border.dp else 0.dp
+    val inset = if (top) {
+        Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
+    } else {
+        Modifier.navigationBarsPadding()
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -146,20 +168,21 @@ fun SearchSheet(ui: UiState, tab: Tab?, top: Boolean) {
                 clip = true
                 shadowElevation = 16.dp.toPx()
             }
-            .background(p.card)
+            .background(if (look == null) p.card else p.bg)
             // Keyboard down: keep clear of the camera hole (top) or the gesture bar (bottom).
-            .then(
-                if (top) {
-                    Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
-                } else {
-                    Modifier.navigationBarsPadding()
-                },
-            )
+            // (A docked theme's bar colour runs on under the hole, so there the field keeps clear.)
+            .then(if (docked && top) Modifier else inset)
             // Taps on the sheet itself don't fall through to the page behind it.
             .clickable(interactionSource = null, indication = null) { }
-            .padding(top = 20.dp, bottom = 12.dp),
+            .padding(top = if (docked) 0.dp else 20.dp, bottom = if (docked) 0.dp else 12.dp),
     ) {
-        SearchField(ui, tab)
+        if (docked) {
+            if (!top) Box(Modifier.fillMaxWidth().height(edge).background(p.line))
+            Box(Modifier.fillMaxWidth().background(p.bar).then(if (top) inset else Modifier).padding(vertical = 10.dp)) { SearchField(ui, tab) }
+            Box(Modifier.fillMaxWidth().height(edge).background(p.line))
+        } else {
+            SearchField(ui, tab)
+        }
         Spacer(Modifier.height(8.dp))
         Column(
             Modifier
@@ -169,6 +192,10 @@ fun SearchSheet(ui: UiState, tab: Tab?, top: Boolean) {
                 .verticalScroll(rememberScrollState()),
         ) {
             if (tab != null) SheetSuggestions(ui, tab) { enter.value }
+        }
+        if (docked) {
+            Spacer(Modifier.height(8.dp))
+            if (top) Box(Modifier.fillMaxWidth().height(edge).background(p.line))
         }
     }
 }
@@ -186,13 +213,20 @@ private fun SearchField(ui: UiState, tab: Tab?) {
         if (result.resultCode == Activity.RESULT_OK && !heard.isNullOrBlank()) submit(ui, heard)
     }
     val fieldColor = if (p.dark) p.line else p.field
+    val look = LocalLook.current
+    val box = if (look == null) {
+        Modifier.padding(horizontal = 20.dp).height(64.dp).clip(RoundedCornerShape(32.dp)).background(fieldColor)
+    } else {
+        val corner = if (look.mainStrip.floating) look.mainStrip.corner else look.surface.corner
+        Modifier
+            .padding(horizontal = 16.dp)
+            .height(60.dp)
+            .surface(look.surface.copy(fill = Fill.SOLID, shade = if (look.surface.shade == Shade.HARD) Shade.HARD else Shade.NONE), corner.coerceAtMost(30).dp, p.field, p.line)
+    }
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .height(64.dp)
-            .clip(RoundedCornerShape(32.dp))
-            .background(fieldColor)
+            .then(box)
             .padding(start = 24.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -203,8 +237,8 @@ private fun SearchField(ui: UiState, tab: Tab?) {
                     value = ui.query,
                     onValueChange = { ui.query = it },
                     singleLine = true,
-                    textStyle = TextStyle(fontFamily = Inter, color = p.text, fontSize = 17.sp),
-                    cursorBrush = SolidColor(p.accent),
+                    textStyle = TextStyle(fontFamily = addressFont() ?: Inter, color = p.text, fontSize = 17.sp),
+                    cursorBrush = SolidColor(if (look == null) p.accent else p.accentInk),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Uri,
                         imeAction = ImeAction.Go,
@@ -216,9 +250,9 @@ private fun SearchField(ui: UiState, tab: Tab?) {
             }
         }
         if (ui.query.text.isNotEmpty()) {
-            IconButtonSmall(Icons.Outlined.Close, "Clear", size = 44, tint = p.mute) { ui.query = TextFieldValue("") }
+            SheetButton(Icons.Outlined.Close, "Clear") { ui.query = TextFieldValue("") }
         }
-        IconButtonSmall(Icons.Outlined.Mic, "Voice search", size = 44, tint = p.mute) {
+        SheetButton(Icons.Outlined.Mic, "Voice search") {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
                 .putExtra(RecognizerIntent.EXTRA_PROMPT, "Search")
@@ -229,6 +263,40 @@ private fun SearchField(ui: UiState, tab: Tab?) {
             }
         }
     }
+}
+
+/** A button in the search field, with the theme's icon when there's a theme. */
+@Composable
+private fun SheetButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    if (LocalLook.current == null) {
+        IconButtonSmall(icon, label, size = 44, tint = p.mute, onClick = onClick)
+    } else {
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+            Icon(sheetIcon(icon), label, tint = p.text, modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+/** [icon] as the theme's icon set draws it. */
+@Composable
+private fun sheetIcon(icon: ImageVector): androidx.compose.ui.graphics.painter.Painter {
+    val set = LocalLook.current?.icons
+    fun of(line: Int, bold: Int, pixel: Int) = when (set) {
+        ThemeIcons.LINE -> line
+        ThemeIcons.BOLD -> bold
+        ThemeIcons.PIXEL -> pixel
+        else -> 0
+    }
+    val id = when (icon) {
+        Icons.Outlined.Search -> of(R.drawable.ti_line_search, R.drawable.ti_bold_search, R.drawable.ti_pixel_search)
+        Icons.Outlined.History -> of(R.drawable.ti_line_history, R.drawable.ti_bold_history, R.drawable.ti_pixel_history)
+        Icons.Outlined.Bookmark -> of(R.drawable.ti_line_bookmark, R.drawable.ti_bold_bookmark, R.drawable.ti_pixel_bookmark)
+        Icons.Outlined.Close -> of(R.drawable.ti_line_stop, R.drawable.ti_bold_stop, R.drawable.ti_pixel_stop)
+        Icons.Outlined.Mic -> of(R.drawable.ti_line_mic, R.drawable.ti_bold_mic, R.drawable.ti_pixel_mic)
+        else -> 0
+    }
+    return if (id != 0) androidx.compose.ui.res.painterResource(id) else androidx.compose.ui.graphics.vector.rememberVectorPainter(icon)
 }
 
 @Composable
@@ -275,9 +343,9 @@ private fun SheetSuggestions(ui: UiState, tab: Tab, enter: () -> Float) {
         val glyph: @Composable () -> Unit = if (resolved is Resolved.Address) {
             { SiteGlyph(resolved.url, icon, typing = true) }
         } else {
-            { Glyph(icon, tint = p.accent) }
+            { Glyph(icon, tint = if (LocalLook.current == null) p.accent else p.accentInk) }
         }
-        SheetRow(title, row++, enter, glyph) { submit(ui, text) }
+        SheetRow(title, row++, enter, glyph, plain = resolved is Resolved.Address) { submit(ui, text) }
     }
     bangHints.forEach { b ->
         SheetRow("!" + b.trigger + " · " + b.name, row++, enter, { Glyph(Icons.Outlined.Search) }) {
@@ -293,6 +361,7 @@ private fun SheetSuggestions(ui: UiState, tab: Tab, enter: () -> Float) {
             { SiteGlyph(url, if (bookmarked) Icons.Outlined.Bookmark else Icons.Outlined.History) },
             // The address under the name, so pages with names of your own are easy to tell apart.
             sub = UrlText.editable(url).takeIf { title.isNotBlank() },
+            plain = title.isBlank(),
         ) {
             ui.editing = false
             Browser.load(tab, url)
@@ -325,6 +394,8 @@ private fun SheetRow(
     enter: () -> Float,
     icon: @Composable () -> Unit,
     sub: String? = null,
+    // [title] is an address itself.
+    plain: Boolean = false,
     onClick: () -> Unit,
 ) {
     val p = LocalPalette.current
@@ -344,11 +415,11 @@ private fun SheetRow(
         Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { icon() }
         Spacer(Modifier.width(18.dp))
         if (sub == null) {
-            Text(title, color = p.text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(title, color = p.text, fontSize = 17.sp, fontFamily = if (plain) addressFont() else null, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         } else {
             androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
                 Text(title, color = p.text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(sub, color = p.faint, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sub, color = p.faint, fontSize = 13.sp, fontFamily = addressFont(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -356,7 +427,7 @@ private fun SheetRow(
 
 @Composable
 private fun Glyph(icon: ImageVector, tint: androidx.compose.ui.graphics.Color? = null) {
-    Icon(icon, null, tint = tint ?: LocalPalette.current.mute, modifier = Modifier.size(22.dp))
+    Icon(sheetIcon(icon), null, tint = tint ?: LocalPalette.current.mute, modifier = Modifier.size(22.dp))
 }
 
 /** The site's own icon in a small white circle (like the launcher's search), else a plain glyph. */
@@ -378,7 +449,7 @@ private fun SiteGlyph(url: String, fallback: ImageVector, typing: Boolean = fals
     Box(
         Modifier
             .size(28.dp)
-            .clip(CircleShape)
+            .clip(LocalLook.current?.let { RoundedCornerShape(it.surface.corner.coerceAtMost(14).dp) } ?: CircleShape)
             .background(androidx.compose.ui.graphics.Color.White),
         contentAlignment = Alignment.Center,
     ) {
