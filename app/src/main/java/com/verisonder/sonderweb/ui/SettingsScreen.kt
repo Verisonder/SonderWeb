@@ -101,6 +101,7 @@ import com.verisonder.sonderweb.BuildConfig
 import com.verisonder.sonderweb.browser.Browser
 import com.verisonder.sonderweb.browser.Ublock
 import com.verisonder.sonderweb.core.SearchEngines
+import com.verisonder.sonderweb.core.Edge
 import com.verisonder.sonderweb.core.StartBlock
 import com.verisonder.sonderweb.core.StartArt
 import com.verisonder.sonderweb.core.SitesStyle
@@ -443,6 +444,8 @@ private fun MainPage(
             if (AppTheme.of(ThemePart.START) != null) addAll(ownStartOnly)
             if (AppTheme.of(ThemePart.COLORS) != null) addAll(listOf("Accent colour", "Pure black"))
             if (AppTheme.of(ThemePart.FONT) != null) add("Font")
+            if (AppTheme.of(ThemePart.TABS) != null) addAll(listOf("Tab list layout", "List view", "Tabs at the bottom"))
+            if (AppTheme.of(ThemePart.MENU) != null) add("Grouped menu")
             AppTheme.of(ThemePart.BAR)?.let {
                 addAll(listOf("Address bar position", "Floating address bar", "Button size", "Button position"))
                 if (!it.mainStrip.hideOnScroll) add("Hide address bar")
@@ -1060,7 +1063,8 @@ private fun TabsPage() {
     var atBottom by remember { mutableStateOf(prefs.tabsAtBottom) }
     var layoutSwitch by remember { mutableStateOf(prefs.tabsLayoutSwitch) }
     var closeX by remember { mutableStateOf(prefs.tabsCloseX) }
-    Group {
+    // (A theme's tab list has its own layout and buttons.)
+    if (AppTheme.of(ThemePart.TABS) == null) Group {
         Row(
             Modifier.fillMaxWidth().background(p.field).heightIn(min = 56.dp).padding(horizontal = 18.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1128,11 +1132,12 @@ private fun TabsPage() {
             holdCopy = it
             prefs.holdToCopy = it
         }
-        Toggle("Swipe up for tabs", "Swipe the address bar up to open the tab list (bar at the bottom).", swipeTabs) {
+        if (AppTheme.of(ThemePart.BAR)?.mainStrip?.edge != Edge.TOP) Toggle("Swipe up for tabs", "Swipe the address bar up to open the tab list (bar at the bottom).", swipeTabs) {
             swipeTabs = it
             prefs.swipeUpTabs = it
         }
-        Toggle("Grouped menu", "The ⋮ menu in rounded groups, like Firefox's: History, Downloads, Bookmarks and Extensions side by side.", grid) {
+        // (A theme's menu is arranged its own way.)
+        if (AppTheme.of(ThemePart.MENU) == null) Toggle("Grouped menu", "The ⋮ menu in rounded groups, like Firefox's: History, Downloads, Bookmarks and Extensions side by side.", grid) {
             grid = it
             prefs.menuGrid = it
         }
