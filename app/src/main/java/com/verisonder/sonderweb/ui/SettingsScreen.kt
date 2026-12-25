@@ -195,11 +195,14 @@ private val index: List<Pair<String, Page>> = (
     "Themes" to Page.Themes,
     "Make your own theme" to Page.Make,
     "My themes" to Page.Make,
-    "Theme" to Page.Options,
+    "Theme" to Page.Look,
+    "Light mode" to Page.Look,
+    "Follow the system" to Page.Look,
     "Accent colour" to Page.Options,
     "Font" to Page.Options,
     "App icon" to Page.Options,
-    "Dark mode" to Page.Options,
+    "Dark mode" to Page.Look,
+    "Pure black" to Page.Options,
     "Address bar position" to Page.Options,
     "Floating address bar" to Page.Options,
     "Hide address bar" to Page.Options,
@@ -660,7 +663,7 @@ private fun OptionsPage(ui: UiState) {
     val p = LocalPalette.current
     ThemeInTheWay(ui)
     val prefs = Browser.prefs
-    var theme by remember { mutableStateOf(prefs.theme) }
+    val theme = prefs.theme
     var pureBlack by remember { mutableStateOf(prefs.pureBlack) }
     var barTop by remember { mutableStateOf(prefs.barOnTop) }
     var barHide by remember { mutableStateOf(prefs.barHide) }
@@ -673,14 +676,8 @@ private fun OptionsPage(ui: UiState) {
         ui.themeVersion++
     }
 
-    GroupTitle("Theme")
-    Group {
-        Choice("Follow the system", theme == 0) { theme = 0; prefs.theme = 0; changed() }
-        Choice("Light", theme == 1) { theme = 1; prefs.theme = 1; changed() }
-        Choice("Dark", theme == 2) { theme = 2; prefs.theme = 2; changed() }
-    }
-    // Not for the light theme: there's nothing dark to make black.
-    if (theme != 1) Spacer(Modifier.height(12.dp))
+    // (Light or dark itself is on the Appearance page.) Not for always light: there's nothing dark to make black.
+    if (theme != 1) GroupTitle("Dark")
     if (theme != 1) Group {
         Toggle(
             "Pure black",

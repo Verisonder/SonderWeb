@@ -686,7 +686,7 @@ internal fun MyThemesPage(ui: UiState, onOptions: () -> Unit) {
     }
     Spacer(Modifier.height(12.dp))
     Group {
-        NavRow(Icons.Outlined.Settings, "Browser options", "Light or dark, app icon, sizes, status bar", first = true, last = true, onClick = onOptions)
+        NavRow(Icons.Outlined.Settings, "Browser options", "App icon, accent colour, sizes, status bar", first = true, last = true, onClick = onOptions)
     }
 
     deleting?.let { t ->

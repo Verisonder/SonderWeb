@@ -18,7 +18,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,8 +30,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.FilterNone
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Translate
@@ -270,6 +276,9 @@ internal fun AppearancePage(ui: UiState, onThemes: () -> Unit, onMake: () -> Uni
         }
     }
 
+    LightOrDark(ui)
+    Spacer(Modifier.height(18.dp))
+
     BigCard("Community themes", "Change how the whole browser looks, or only parts of it", onThemes) {
         // Three of them, fanned out.
         val fan = listOf(SonderThemes.Thumbline, SonderThemes.Sidecar, SonderThemes.Cartridge)
@@ -282,6 +291,8 @@ internal fun AppearancePage(ui: UiState, onThemes: () -> Unit, onMake: () -> Uni
                     .align(Alignment.TopCenter)
                     .offset(x = x, y = if (turn == 0f) 18.dp else 30.dp)
                     .rotate(turn)
+                    // Taller than the card: it runs off the bottom, not half off the top.
+                    .wrapContentHeight(Alignment.Top, unbounded = true)
                     .width(w)
                     .clip(RoundedCornerShape(16.dp))
                     .border(1.dp, p.line, RoundedCornerShape(16.dp)),
@@ -323,6 +334,48 @@ internal fun AppearancePage(ui: UiState, onThemes: () -> Unit, onMake: () -> Uni
                 Box(Modifier.size(50.dp).clip(RoundedCornerShape(16.dp)).background(p.line), contentAlignment = Alignment.Center) {
                     Icon(it, null, tint = p.text, modifier = Modifier.size(22.dp))
                 }
+            }
+        }
+    }
+}
+
+/** Follow the phone, always light or always dark: for SonderWeb's own look and themes with both. */
+@Composable
+private fun LightOrDark(ui: UiState) {
+    val p = LocalPalette.current
+    val prefs = Browser.prefs
+    val now = ui.themeVersion.let { prefs.theme }
+    val round = RoundedCornerShape((LocalSettingsLook.current?.surface?.corner ?: 18).coerceAtMost(22).dp)
+    Row(
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().settingsCard(18.dp).padding(6.dp).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        listOf(
+            Triple(0, "System", Icons.Outlined.BrightnessAuto),
+            Triple(1, "Light", Icons.Outlined.LightMode),
+            Triple(2, "Dark", Icons.Outlined.DarkMode),
+        ).forEach { (value, name, icon) ->
+            // (3: dark, as an old version saved it.)
+            val on = now == value || (value == 2 && now == 3)
+            val ink = if (on) p.onAccent else p.text
+            Row(
+                Modifier
+                    .weight(1f)
+                    .height(46.dp)
+                    .clip(round)
+                    .then(if (on) Modifier.background(p.accent) else Modifier)
+                    .selectable(on, role = Role.RadioButton) {
+                        prefs.theme = value
+                        Browser.applySettings()
+                        Browser.host?.applySystemBars()
+                        ui.themeVersion++
+                    },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icon, null, tint = ink, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(name, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             }
         }
     }
@@ -415,7 +468,7 @@ internal fun ThemeInTheWay(ui: UiState) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            inUse() + " is on. The parts it covers are used instead of the choices here" + (if (AppTheme.themes.any { it.other != null }) ", but Theme still picks light or dark." else "."),
+            inUse() + " is on. The parts it covers are used instead of the choices here.",
             color = p.text,
             fontSize = 14.sp,
             lineHeight = 19.sp,
