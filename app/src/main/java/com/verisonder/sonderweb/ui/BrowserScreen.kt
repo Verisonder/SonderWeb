@@ -130,6 +130,9 @@ class UiState {
     /** The theme being made (Settings › Appearance › Make your own): kept until it's saved or dropped. */
     var draft by mutableStateOf<ThemeDraft?>(null)
 
+    /** Whose page Settings › Community themes shows, when it shows someone's. */
+    var maker by mutableStateOf("")
+
     /** Settings opens at this page (its name), once. */
     var settingsPage by mutableStateOf<String?>(null)
 }

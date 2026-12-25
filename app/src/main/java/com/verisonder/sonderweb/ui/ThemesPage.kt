@@ -159,7 +159,7 @@ private fun about(part: ThemePart, t: ThemeSpec?): String? = when (part) {
 /** Asked before a theme goes on: all of it, or only the parts you tick. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ThemeSheet(ui: UiState, theme: ThemeSpec?, shared: SharedTheme? = null, onDone: () -> Unit) {
+internal fun ThemeSheet(ui: UiState, theme: ThemeSpec?, shared: SharedTheme? = null, onMaker: ((String) -> Unit)? = null, onDone: () -> Unit) {
     val p = LocalPalette.current
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -186,7 +186,16 @@ internal fun ThemeSheet(ui: UiState, theme: ThemeSpec?, shared: SharedTheme? = n
     ModalBottomSheet(onDismissRequest = onDone, sheetState = state, containerColor = p.bg, contentColor = p.text, dragHandle = null) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 20.dp)) {
             Text(name, color = p.text, fontSize = 22.sp, fontWeight = FontWeight.Medium)
-            Text(byLine(theme), color = p.faint, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
+            val by = if (shared != null) Community.nameOf(shared.by) else theme?.author ?: SonderThemes.AUTHOR
+            // (A theme of your own has no page to go to.)
+            val open = onMaker?.takeIf { by.isNotEmpty() }
+            Text(
+                if (shared != null) "by $by" else byLine(theme),
+                color = if (open != null) p.accentInk else p.faint,
+                fontSize = 14.sp,
+                modifier = if (open == null) Modifier.padding(top = 2.dp) else Modifier.offset(x = (-6).dp).clip(RoundedCornerShape(8.dp))
+                    .clickable { scope.launch { state.hide() }.invokeOnCompletion { onDone(); open(by) } }.padding(horizontal = 6.dp, vertical = 5.dp),
+            )
             if (theme != null && theme.about.isNotEmpty()) {
                 Text(theme.about, color = p.text, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 10.dp))
             }
@@ -413,14 +422,14 @@ private fun BigCard(title: String, sub: String, onClick: () -> Unit, picture: @C
 
 /** Settings › Appearance › Community themes: tap one, then all of it or only some parts. */
 @Composable
-internal fun ThemesPage(ui: UiState) {
+internal fun ThemesPage(ui: UiState, onMaker: (String) -> Unit) {
     val p = LocalPalette.current
     // The one you tapped; [null] inside is SonderWeb's own look.
     var asking by remember { mutableStateOf<List<ThemeSpec?>>(emptyList()) }
-    asking.forEach { ThemeSheet(ui, it) { asking = emptyList() } }
+    asking.forEach { ThemeSheet(ui, it, onMaker = onMaker) { asking = emptyList() } }
     // By its number, so its stars stay up to date while you look at it.
     var shared by remember { mutableStateOf<SharedTheme?>(null) }
-    shared?.let { s -> ThemeSheet(ui, s.theme, Community.themes.firstOrNull { it.n == s.n } ?: s) { shared = null } }
+    shared?.let { s -> ThemeSheet(ui, s.theme, Community.themes.firstOrNull { it.n == s.n } ?: s, onMaker) { shared = null } }
     GroupTitle("Official")
     (listOf<ThemeSpec?>(null) + SonderThemes.all).chunked(2).forEach { line ->
         Row(
@@ -428,14 +437,14 @@ internal fun ThemesPage(ui: UiState) {
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             line.forEach { t ->
-                ThemeEntry(ui, t, "by " + (t?.author ?: SonderThemes.AUTHOR), t?.about ?: "The browser's own look.", Modifier.weight(1f)) {
+                ThemeEntry(ui, t, "by " + (t?.author ?: SonderThemes.AUTHOR), t?.about ?: "The browser's own look.", Modifier.weight(1f), onMaker = { onMaker(SonderThemes.AUTHOR) }) {
                     if (t != null || AppTheme.parts.isNotEmpty()) asking = listOf(t)
                 }
             }
             if (line.size == 1) Spacer(Modifier.weight(1f))
         }
     }
-    SharedThemes(ui) { shared = it }
+    SharedThemes(ui, onMaker) { shared = it }
     Hint("Private tabs always keep their own look.")
 }
 

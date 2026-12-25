@@ -122,6 +122,8 @@ private enum class Page(val title: String) {
     Search("Search engine"),
     Look("Appearance"),
     Themes("Community themes"),
+    /** Someone's page: what they shared. Its title is their name. */
+    Maker("Maker"),
     Make("Make your own"),
     Options("Browser options"),
     Tabs("Tabs"),
@@ -133,6 +135,7 @@ private enum class Page(val title: String) {
     val parent: Page? get() = when (this) {
         Themes, Make -> Look
         Options -> Make
+        Maker -> Themes
         else -> null
     }
 }
@@ -249,6 +252,14 @@ fun SettingsScreen(ui: UiState) {
     val close = { ui.panel = Panel.None }
     // The main list keeps its place while you're in a page, so back returns where you were.
     val mainScroll = rememberScrollState()
+    // So does the list of themes, while you're on someone's page.
+    val themesScroll = rememberScrollState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val titleOf: (Page?) -> String = { if (it == Page.Maker) ui.maker else it?.title ?: "Settings" }
+    val openMaker: (String) -> Unit = {
+        ui.maker = it
+        page = Page.Maker
+    }
 
     BackHandler(enabled = page != null) { page = page?.parent }
 
@@ -262,7 +273,7 @@ fun SettingsScreen(ui: UiState) {
     if (look != null) ThemeSettingsArt(look)
     Column(Modifier.fillMaxSize()) {
         if (look != null && !low) {
-            ThemeSettingsTop(look, page?.title ?: "Settings", onBack = back, onClose = close)
+            ThemeSettingsTop(look, titleOf(page), onBack = back, onClose = close)
         } else if (look == null) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
@@ -273,7 +284,7 @@ fun SettingsScreen(ui: UiState) {
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    page?.title ?: "Settings",
+                    titleOf(page),
                     color = p.text,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Medium,
@@ -300,12 +311,12 @@ fun SettingsScreen(ui: UiState) {
         Column(
             Modifier
                 .fillMaxSize()
-                .verticalScroll(if (shown == null) mainScroll else rememberScrollState())
+                .verticalScroll(if (shown == null) mainScroll else if (shown == Page.Themes) themesScroll else rememberScrollState())
                 // The list runs on under the gesture bar and ends just above it.
                 .then(if (low) Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)) else Modifier.navigationBarsPadding())
                 .padding(bottom = if (look != null && low) look.settingsBarRoom() + 12.dp else 28.dp),
         ) {
-            if (look != null && low) ThemeSettingsTitle(look, shown?.title ?: "Settings", first = shown == null && query.isBlank())
+            if (look != null && low) ThemeSettingsTitle(look, titleOf(shown), first = shown == null && query.isBlank())
             when (shown) {
                 null -> MainPage(ui, query, { query = it }, onOpen = { page = it })
                 Page.Privacy -> PrivacyPage { clearing = true }
@@ -313,8 +324,13 @@ fun SettingsScreen(ui: UiState) {
                 Page.Shields -> ShieldsPage(ui)
                 Page.Start -> StartSettings(ui)
                 Page.Search -> SearchPage()
-                Page.Look -> AppearancePage(ui, onThemes = { page = Page.Themes }, onMake = { page = Page.Make })
-                Page.Themes -> ThemesPage(ui)
+                Page.Look -> AppearancePage(ui, onThemes = {
+                    SharedView.reset()
+                    scope.launch { themesScroll.scrollTo(0) }
+                    page = Page.Themes
+                }, onMake = { page = Page.Make })
+                Page.Themes -> ThemesPage(ui, onMaker = openMaker)
+                Page.Maker -> MakerPage(ui, ui.maker, onBack = { page = Page.Themes })
                 Page.Make -> MyThemesPage(ui, onOptions = { page = Page.Options })
                 Page.Options -> OptionsPage(ui)
                 Page.Tabs -> TabsPage()
@@ -324,7 +340,7 @@ fun SettingsScreen(ui: UiState) {
         }
         }
     }
-    if (look != null && low) ThemeSettingsBar(look, page?.title, query, { query = it }, onBack = back, onClose = close)
+    if (look != null && low) ThemeSettingsBar(look, page?.let(titleOf), query, { query = it }, onBack = back, onClose = close)
     }
     }
 
@@ -499,7 +515,7 @@ private fun iconFor(page: Page): ImageVector = when (page) {
     Page.Shields -> Icons.Outlined.Extension
     Page.Start -> Icons.Outlined.Dashboard
     Page.Search -> Icons.Outlined.Search
-    Page.Look, Page.Themes, Page.Make, Page.Options -> Icons.Outlined.Palette
+    Page.Look, Page.Themes, Page.Maker, Page.Make, Page.Options -> Icons.Outlined.Palette
     Page.Tabs -> Icons.Outlined.Tab
     Page.Profiles -> Icons.Outlined.ManageAccounts
     Page.About -> Icons.Outlined.Info

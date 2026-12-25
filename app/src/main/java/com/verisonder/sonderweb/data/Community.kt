@@ -8,6 +8,7 @@ import android.util.Base64
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
 import com.verisonder.sonderweb.browser.Browser
 import com.verisonder.sonderweb.core.SonderThemes
 import com.verisonder.sonderweb.core.StartArt
@@ -160,9 +161,44 @@ object Community {
 
     private const val ID = "c-"
 
+    /** How [by] is shown: the owner's name is the one on our own themes. Someone else who is called
+     *  that on GitHub gets an @, so nobody takes them for us. */
+    fun nameOf(by: String): String = when {
+        by.equals(OWNER, ignoreCase = true) -> SonderThemes.AUTHOR
+        by.equals(SonderThemes.AUTHOR, ignoreCase = true) -> "@$by"
+        else -> by
+    }
+
+    /** What the maker called [name] shared, best first; reported ones only for the owner. */
+    fun of(name: String): List<SharedTheme> =
+        themes.filter { nameOf(it.by) == name && (isOwner || !it.hidden) }
+            .sortedWith(compareByDescending<SharedTheme> { it.rank }.thenByDescending { it.n })
+
+    // ---- Faces ----
+
+    private val faces = androidx.compose.runtime.mutableStateMapOf<String, androidx.compose.ui.graphics.ImageBitmap>()
+
+    /** The GitHub picture of the maker called [name], once it's here. */
+    fun face(name: String): androidx.compose.ui.graphics.ImageBitmap? = faces[name]
+
+    suspend fun loadFace(name: String) {
+        if (!open || name in faces) return
+        val login = if (name == SonderThemes.AUTHOR) OWNER else name.filter { it.isLetterOrDigit() || it == '-' }
+        val bmp = withContext(Dispatchers.IO) {
+            runCatching {
+                val bytes = get("https://github.com/$login.png?size=200", 1024 * 1024)
+                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+                check(o.outWidth in 1..1024 && o.outHeight in 1..1024)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            }.getOrNull()
+        } ?: return
+        faces[name] = bmp.asImageBitmap()
+    }
+
     /** Who shared [t], when it's from here (a name like ours isn't kept in the theme itself). */
     fun maker(t: ThemeSpec): String? =
-        if (t.id.startsWith(ID)) t.author.ifEmpty { themes.firstOrNull { it.theme.id == t.id }?.by ?: "the community" } else null
+        if (t.id.startsWith(ID)) t.author.ifEmpty { themes.firstOrNull { it.theme.id == t.id }?.by?.let(::nameOf) ?: "the community" } else null
 
     private fun show(r: Read) {
         themes = r.themes
@@ -366,10 +402,22 @@ object Community {
         say("${t.by} is banned")
     }
 
+    /** Any theme's number, for what isn't about one theme. */
+    private fun anywhere() = JSONArray(api("GET", "/repos/$REPO/issues?state=all&per_page=1", null)).getJSONObject(0).getInt("number")
+
+    /** The same by name, also for someone without a theme. */
+    fun ban(name: String) = act("That didn't work") {
+        val login = name.removePrefix("@")
+        comment(anywhere(), "/ban $login")
+        scope.launch {
+            themes = themes.filter { !it.by.equals(login, ignoreCase = true) }
+            banned = banned + login
+        }
+        say("$name is banned")
+    }
+
     fun unban(name: String) = act("That didn't work") {
-        // Any theme's page will do.
-        val n = JSONArray(api("GET", "/repos/$REPO/issues?state=all&per_page=1", null)).getJSONObject(0).getInt("number")
-        comment(n, "/unban $name")
+        comment(anywhere(), "/unban $name")
         scope.launch { banned = banned - name }
         say("$name can share again")
     }
