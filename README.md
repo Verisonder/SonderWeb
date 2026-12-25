@@ -21,12 +21,6 @@
 
 ---
 
-## What it is
-
-SonderWeb is a calm, quiet browser in the spirit of Helium on the desktop: almost no interface, the page edge to edge, and privacy switched on from the first launch. It's built on GeckoView, the engine of Firefox for Android, so add-ons from addons.mozilla.org work too.
-
-Nothing is sent to any SonderWeb server, because there isn't one.
-
 ## Themes
 
 <p align="center">
@@ -38,6 +32,12 @@ A theme changes the whole browser. This is Thumbline:
 <p align="center">
   <img src="docs/assets/theme-parts.png" alt="Thumbline's start page, menu, tab list, search page and settings" width="100%">
 </p>
+
+## What it is
+
+SonderWeb is a calm, quiet browser in the spirit of Helium on the desktop: almost no interface, the page edge to edge, and privacy switched on from the first launch. It's built on GeckoView, the engine of Firefox for Android, so add-ons from addons.mozilla.org work too.
+
+Nothing is sent to any SonderWeb server, because there isn't one.
 
 ## SonderCircle — circle to search
 
