@@ -243,12 +243,17 @@ private fun Clock(time: String, date: String?, look: ThemeSpec) {
     val digits = if (look.font == ThemeFont.PIXEL) PixelDigits else null
     when (look.start.clock) {
         ClockStyle.LINE -> Text(time, color = p.text, fontSize = 64.sp, lineHeight = 68.sp, fontFamily = digits, fontWeight = FontWeight.Bold, letterSpacing = (-2).sp, maxLines = 1)
-        ClockStyle.STACKED -> Column {
-            // Hours over minutes, close together.
-            time.split(":").forEach {
-                Text(it, color = p.accent, fontSize = 118.sp, lineHeight = 100.sp, fontFamily = digits, fontWeight = FontWeight.Bold, letterSpacing = (-6).sp, maxLines = 1)
-            }
-        }
+        // Hours over minutes, close together: one text, as a line height only counts between lines.
+        ClockStyle.STACKED -> Text(
+            time.replace(':', '\n'),
+            color = p.accent,
+            fontSize = 118.sp,
+            lineHeight = 96.sp,
+            fontFamily = digits,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-6).sp,
+            maxLines = 2,
+        )
         ClockStyle.WINDOW -> Column(Modifier.fillMaxWidth().surface(look.surface, look.surface.corner.dp, p.card, p.line)) {
             Text("Clock", color = p.bg, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().background(p.line).padding(horizontal = 14.dp, vertical = 7.dp))
             Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {

@@ -307,7 +307,8 @@ private fun BoxScope.Bubbles(look: ThemeSpec, state: MutableTransitionState<Bool
         ) {
             options.forEachIndexed { i, o ->
                 val at = if (options.size > 1) i / (options.size - 1f) else 0.5f
-                val bend = (36f * kotlin.math.sin(at * Math.PI.toFloat())).dp
+                // At the very end the sine comes out a hair under 0, and a padding below 0 crashes.
+                val bend = (36f * kotlin.math.sin(at * Math.PI.toFloat())).coerceAtLeast(0f).dp
                 Row(
                     Modifier
                         .padding(start = if (left) bend else 0.dp, end = if (left) 0.dp else bend)
