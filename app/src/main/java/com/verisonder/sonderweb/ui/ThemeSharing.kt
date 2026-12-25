@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.AlertDialog
@@ -123,6 +124,34 @@ internal object SharedView {
     }
 }
 
+/** At the top of the Community page: the way to your own page, or to signing in. */
+@Composable
+internal fun YourRow(ui: UiState, onMaker: (String) -> Unit) {
+    if (!Community.open) return
+    val p = LocalPalette.current
+    // (Before the list is fetched: who you are is on the phone.)
+    LaunchedEffect(Unit) { Community.load() }
+    var signingIn by remember { mutableStateOf(false) }
+    val me = Community.me
+    Row(
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).fillMaxWidth().settingsCard(18.dp)
+            .clickable { if (me == null) signingIn = true else onMaker(Community.nameOf(me)) }
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (me == null) {
+            Text("Rate and share with GitHub", color = p.text, fontSize = 16.sp, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+            Text("Sign in", color = p.accentInk, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        } else {
+            Face(Community.nameOf(me), 40)
+            Spacer(Modifier.width(14.dp))
+            Text("Your page", color = p.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = p.mute, modifier = Modifier.size(24.dp))
+        }
+    }
+    if (signingIn) SignIn(ui, { signingIn = false }) { }
+}
+
 /** On the Community page, under our own: the themes people shared. */
 @Composable
 internal fun SharedThemes(ui: UiState, onMaker: (String) -> Unit, onPick: (SharedTheme) -> Unit) {
@@ -139,7 +168,6 @@ internal fun SharedThemes(ui: UiState, onMaker: (String) -> Unit, onPick: (Share
     }
     val newest = SharedView.newest
     val most = SharedView.most
-    var signingIn by remember { mutableStateOf(false) }
     val all = Community.themes
     val list = remember(all, newest) {
         val seen = all.filter { !it.hidden }
@@ -191,24 +219,6 @@ internal fun SharedThemes(ui: UiState, onMaker: (String) -> Unit, onPick: (Share
             }
         }
     }
-    Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 20.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        val me = Community.me
-        if (me == null) {
-            Text("Rate and share with a GitHub account", color = p.faint, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            Word("Sign in", p.accentInk) { signingIn = true }
-        } else {
-            Box(Modifier.weight(1f)) { Row(
-                Modifier.offset(x = (-6).dp).clip(RoundedCornerShape(22.dp)).clickable { onMaker(Community.nameOf(me)) }.padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Face(Community.nameOf(me), 32)
-                Spacer(Modifier.width(10.dp))
-                Text("Your page", color = p.text, fontSize = 15.sp, maxLines = 1)
-            } }
-            Word("Sign out", p.mute) { Community.signOut() }
-        }
-    }
-    if (signingIn) SignIn(ui, { signingIn = false }) { }
 }
 
 @Composable
@@ -273,7 +283,14 @@ internal fun MakerPage(ui: UiState, name: String, onBack: () -> Unit) {
                 )
             }
         }
-        if (Community.isOwner && !you && !ours) Word("Ban", p.danger) { banning = true }
+        if (you) {
+            Word("Sign out", p.mute) {
+                Community.signOut()
+                onBack()
+            }
+        } else if (Community.isOwner && !ours) {
+            Word("Ban", p.danger) { banning = true }
+        }
     }
 
     if (official.isNotEmpty()) {

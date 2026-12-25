@@ -431,6 +431,7 @@ internal fun ThemesPage(ui: UiState, onMaker: (String) -> Unit) {
     // By its number, so its stars stay up to date while you look at it.
     var shared by remember { mutableStateOf<SharedTheme?>(null) }
     shared?.let { s -> ThemeSheet(ui, s.theme, Community.themes.firstOrNull { it.n == s.n } ?: s, onMaker) { shared = null } }
+    YourRow(ui, onMaker)
     GroupTitle("Official")
     (listOf<ThemeSpec?>(null) + SonderThemes.all).chunked(2).forEach { line ->
         Row(
