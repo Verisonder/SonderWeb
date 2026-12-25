@@ -32,6 +32,17 @@ jobs:
           fi
           echo "$RELEASE_KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "RELEASE_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+      # Only the app being tested, so it's quick: SonderWeb, or by the branch's name
+      # test/sync-… (SonderWeb Sync) and test/circle-… (SonderCircle).
+      - name: Pick the app
+        shell: bash
+        run: |
+          case "${GITHUB_REF_NAME#test/}" in
+            sync*)   APP=SonderWeb-Sync TASK=:app:assembleSyncRelease     DIR=app/build/outputs/apk/sync/release ;;
+            circle*) APP=SonderCircle   TASK=:circle:assembleRelease      DIR=circle/build/outputs/apk/release ;;
+            *)       APP=SonderWeb      TASK=:app:assembleStandardRelease DIR=app/build/outputs/apk/standard/release ;;
+          esac
+          { echo "APP=$APP"; echo "TASK=$TASK"; echo "DIR=$DIR"; } >> "$GITHUB_ENV"
       - name: Build
         shell: bash
         env:
@@ -40,29 +51,25 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           set -o pipefail
-          gradle --no-daemon assembleRelease 2>&1 | tee build-output.txt
+          gradle --no-daemon "$TASK" 2>&1 | tee build-output.txt
       - name: Publish as a pre-release in this repository
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           SLUG=$(echo "${GITHUB_REF_NAME#test/}" | tr '/' '-')
-          APK=$(find app/build/outputs/apk/standard/release -name '*.apk' | head -n 1)
-          SYNC_APK=$(find app/build/outputs/apk/sync/release -name '*.apk' | head -n 1)
-          CIRCLE_APK=$(find circle/build/outputs/apk/release -name '*.apk' | head -n 1)
-          if [ -z "$APK" ] || [ -z "$SYNC_APK" ] || [ -z "$CIRCLE_APK" ]; then
-            echo "::error::An APK is missing (SonderWeb: '$APK', SonderWeb Sync: '$SYNC_APK', SonderCircle: '$CIRCLE_APK')."
+          APK=$(find "$DIR" -name '*.apk' | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "::error::$APP's APK is missing."
             exit 1
           fi
-          cp "$APK" "SonderWeb-$SLUG.apk"
-          cp "$SYNC_APK" "SonderWeb-Sync-$SLUG.apk"
-          cp "$CIRCLE_APK" "SonderCircle-$SLUG.apk"
+          cp "$APK" "$APP-$SLUG.apk"
           gh release delete "test-$SLUG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
-          gh release create "test-$SLUG" "SonderWeb-Sync-$SLUG.apk" "SonderCircle-$SLUG.apk" "SonderWeb-$SLUG.apk" \
+          gh release create "test-$SLUG" "$APP-$SLUG.apk" \
             --repo "$GITHUB_REPOSITORY" \
             --prerelease \
             --target "$GITHUB_SHA" \
-            --title "SonderWeb test: $SLUG" \
+            --title "$APP test: $SLUG" \
             --notes "Test build from $GITHUB_REF_NAME at $GITHUB_SHA"
       - name: Report the failure
         if: failure()
