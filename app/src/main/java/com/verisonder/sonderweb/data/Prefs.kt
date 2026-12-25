@@ -325,6 +325,12 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("theme_moves", true)
         set(v) = sp.edit().putBoolean("theme_moves", v).apply()
 
+    /** The round button a theme's bar folds into: its corner, numbered like [buttonCorner].
+     *  -1 = the corner the theme gives it (until you drag it somewhere). */
+    var foldCorner: Int
+        get() = sp.getInt("fold_corner", -1)
+        set(v) = sp.edit().putInt("fold_corner", v).apply()
+
     var showSearchField: Boolean
         get() = sp.getBoolean("search_field", true)
         set(v) = sp.edit().putBoolean("search_field", v).apply()

@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -60,10 +62,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -94,8 +97,11 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
@@ -116,6 +122,7 @@ import com.verisonder.sonderweb.core.ThemeFont
 import com.verisonder.sonderweb.core.ThemeIcons
 import com.verisonder.sonderweb.core.ThemeSpec
 import com.verisonder.sonderweb.core.UrlText
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /** The colours around the strips, for what opens from them. */
@@ -305,38 +312,98 @@ internal fun GraphicsLayerScope.foldInto(f: Float, left: Boolean, wide: Boolean)
     alpha = (1f - m * 1.4f).coerceIn(0f, 1f)
 }
 
-/** What the dock and the address fold into: a round button in the corner they met in. Tap it, or
- *  swipe it up or inwards, and they're back. */
+/** What the dock and the address fold into: a round button in the corner they met in. Tap it and
+ *  they're back. Drag it anywhere: let go and it glides to the nearest corner, and stays there. */
 @Composable
 fun BoxScope.FoldedButton(look: ThemeSpec, tab: Tab?, fold: () -> Float, onOpen: () -> Unit) {
+    // Clear of the camera hole and the gesture bar.
+    var area by remember { mutableStateOf(IntSize.Zero) }
+    Box(
+        Modifier
+            .matchParentSize()
+            .windowInsetsPadding(WindowInsets.displayCutout)
+            .navigationBarsPadding()
+            .onSizeChanged { area = it },
+    ) { if (area.width > 0) FoldedCircle(look, tab, area, fold, onOpen) }
+}
+
+@Composable
+private fun BoxScope.FoldedCircle(look: ThemeSpec, tab: Tab?, area: IntSize, fold: () -> Float, onOpen: () -> Unit) {
     val s = look.mainStrip
     val p = LocalPalette.current.on(s.color)
     val haptics = LocalHapticFeedback.current
-    val open by rememberUpdatedState(onOpen)
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val size = with(density) { s.height.dp.toPx() }
+    val sideGap = with(density) { s.margin.dp.toPx() }
+    val edgeGap = with(density) { minOf(s.margin, 12).dp.toPx() }
+    // Corners: 0 top left, 1 top right, 2 bottom left, 3 bottom right.
+    fun nearest(x: Float, y: Float) = (if (y + size / 2 > area.height / 2f) 2 else 0) + (if (x + size / 2 > area.width / 2f) 1 else 0)
+    fun base(c: Int) = Offset(
+        if (c % 2 == 1) area.width - sideGap - size else sideGap,
+        if (c >= 2) area.height - edgeGap - size else edgeGap,
+    )
+    val direction = LocalLayoutDirection.current
+    var at by remember {
+        mutableIntStateOf(
+            Browser.prefs.foldCorner.takeIf { it in 0..3 } ?: look.stripSpot(s)
+                .align(IntSize(size.toInt(), size.toInt()), area, direction)
+                .let { nearest(it.x.toFloat(), it.y.toFloat()) },
+        )
+    }
+    val drag = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    var held by remember { mutableStateOf(false) }
+    val lift by animateFloatAsState(if (held) 1.1f else 1f, spring(dampingRatio = 0.6f, stiffness = 600f), label = "lift")
+    val glide = spring<Offset>(dampingRatio = 0.72f, stiffness = 420f)
     Box(
         Modifier
-            .align(look.stripSpot(s))
-            .navigationBarsPadding()
-            .padding(horizontal = s.margin.dp, vertical = minOf(s.margin, 12).dp)
+            .align(AbsoluteAlignment.TopLeft)
+            .absoluteOffset {
+                val to = base(at) + drag.value
+                IntOffset(to.x.roundToInt(), to.y.roundToInt())
+            }
             .graphicsLayer {
                 val m = fold().coerceAtLeast(0f)
                 compositingStrategy = CompositingStrategy.ModulateAlpha
-                scaleX = 0.4f + 0.6f * m
-                scaleY = 0.4f + 0.6f * m
+                scaleX = (0.4f + 0.6f * m) * lift
+                scaleY = (0.4f + 0.6f * m) * lift
                 alpha = (m * 1.6f - 0.4f).coerceIn(0f, 1f)
             }
             .size(s.height.dp)
             .surface(look.surface, (s.height / 2).dp, p.bar, p.line)
-            .pointerInput(Unit) {
-                var moved = 0f
-                detectDragGestures(onDragStart = { moved = 0f }, onDragEnd = { if (moved > 24.dp.toPx()) open() }) { change, by ->
+            .pointerInput(area, size, sideGap, edgeGap) {
+                detectDragGestures(
+                    onDragStart = {
+                        held = true
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    },
+                    onDragEnd = {
+                        held = false
+                        val pos = base(at) + drag.value
+                        val next = nearest(pos.x, pos.y)
+                        scope.launch {
+                            // From where your finger left it, into the corner.
+                            drag.snapTo(pos - base(next))
+                            if (next != at) {
+                                at = next
+                                Browser.prefs.foldCorner = next
+                            }
+                            drag.animateTo(Offset.Zero, glide)
+                        }
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    },
+                    onDragCancel = {
+                        held = false
+                        scope.launch { drag.animateTo(Offset.Zero, glide) }
+                    },
+                ) { change, by ->
                     change.consume()
-                    moved += by.getDistance()
+                    scope.launch { drag.snapTo(drag.value + by) }
                 }
             }
             .clickable {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                open()
+                onOpen()
             },
         contentAlignment = Alignment.Center,
     ) {
