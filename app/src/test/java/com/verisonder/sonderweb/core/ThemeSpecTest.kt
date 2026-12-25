@@ -107,6 +107,14 @@ class ThemeSpecTest {
     }
 
     @Test
+    fun textReadsOnTheWidgetsOwnColorToo() {
+        val t = SonderThemes.Null
+        val c = t.copy(colors = t.colors.copy(widget = t.colors.text)).safe().colors
+        assertTrue(contrast(c.text, c.widget) >= 4.5 || c.text != t.colors.text)
+        assertEquals(t, t.safe())
+    }
+
+    @Test
     fun settingsColumnsAreHeldIn() {
         assertEquals(4, SonderThemes.Cartridge.copy(settings = SettingsSpec(columns = 99)).safe().settings.columns)
     }

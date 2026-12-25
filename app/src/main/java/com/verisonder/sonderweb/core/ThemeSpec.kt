@@ -79,6 +79,8 @@ data class ThemeColors(
     val mute: Int,
     val accent: Int,
     val onAccent: Int,
+    /** The home screen widget's own colour (0: the bar's). */
+    val widget: Int = 0,
 )
 
 /** DOTS: big text in dot letters, the rest in plain ones. */
@@ -209,6 +211,9 @@ private fun ThemeColors.safe(): ThemeColors {
     val field = solid(c.field)
     val card = solid(c.card)
     val bg = solid(c.bg)
+    val widget = if (c.widget == 0) 0 else solid(c.widget)
+    // What gets written on.
+    val under = listOfNotNull(field, card, bg, bar, widget.takeIf { it != 0 })
     return c.copy(
         bg = bg,
         bar = bar,
@@ -216,10 +221,11 @@ private fun ThemeColors.safe(): ThemeColors {
         card = card,
         line = solid(c.line),
         // The address is written in this on the field: it has to stay readable.
-        text = readable(solid(c.text), listOf(field, card, bg, bar), 4.5),
-        mute = readable(solid(c.mute), listOf(field, card, bg, bar), 3.0),
+        text = readable(solid(c.text), under, 4.5),
+        mute = readable(solid(c.mute), under, 3.0),
         accent = solid(c.accent),
         onAccent = readable(solid(c.onAccent), listOf(solid(c.accent)), 4.5),
+        widget = widget,
     )
 }
 

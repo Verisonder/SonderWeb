@@ -88,6 +88,7 @@ object ThemeFile {
         JSONObject().put("dark", dark).put("bg", hex(bg)).put("bar", hex(bar)).put("field", hex(field))
             .put("card", hex(card)).put("line", hex(line)).put("text", hex(text)).put("mute", hex(mute))
             .put("accent", hex(accent)).put("on_accent", hex(onAccent))
+            .also { if (widget != 0) it.put("widget", hex(widget)) }
     }
 
     private fun colors(c: JSONObject) = ThemeColors(
@@ -95,6 +96,7 @@ object ThemeFile {
         bg = color(c, "bg"), bar = color(c, "bar"), field = color(c, "field"), card = color(c, "card"),
         line = color(c, "line"), text = color(c, "text"), mute = color(c, "mute"),
         accent = color(c, "accent"), onAccent = color(c, "on_accent"),
+        widget = if (c.has("widget")) color(c, "widget") else 0,
     )
 
     /** The theme in [text], or null when it isn't one (or needs a newer SonderWeb). */

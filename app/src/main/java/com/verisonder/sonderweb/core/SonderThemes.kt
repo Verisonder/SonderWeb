@@ -136,6 +136,7 @@ object SonderThemes {
         colors = ThemeColors(
             dark = true, bg = rgb(0x000000), bar = rgb(0x111111), field = rgb(0x1B1B1B), card = rgb(0x131313),
             line = rgb(0x333333), text = rgb(0xFFFFFF), mute = rgb(0xA0A0A0), accent = rgb(0xDE2A31), onAccent = rgb(0xFFFFFF),
+            widget = rgb(0x1B1B1D),
         ),
         surface = SurfaceSpec(corner = 30, border = 1, shade = Shade.NONE),
         font = ThemeFont.DOTS,

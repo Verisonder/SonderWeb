@@ -46,11 +46,14 @@ internal class WidgetSkin(private val t: ThemeSpec, context: Context) {
 
     /** What the widget is painted with, in one set of the theme's colours. */
     private inner class Tones(val c: ThemeColors) {
+        /** The bar, the pieces and the buttons. */
+        val bar = if (c.widget != 0) c.widget else c.bar
+
         /** What "Search" is written on, and in what colour. */
         val back = when {
             inked -> c.text
             build == Shape.ONE || build == Shape.KEYS -> c.field
-            else -> c.bar
+            else -> bar
         }
         val ink = if (inked) c.bg else c.text
         val logo = if (build == Shape.ONE && contrast(c.accent, back) >= 3.0) c.accent else ink
@@ -75,11 +78,11 @@ internal class WidgetSkin(private val t: ThemeSpec, context: Context) {
         val v = RemoteViews(context.packageName, R.layout.widget_search_theme)
         fun dp(x: Float) = (x * context.resources.displayMetrics.density).roundToInt()
 
-        box(v, WHOLE, if (build == Shape.ONE) ({ it.c.bar }) else null, ::dp)
+        box(v, WHOLE, if (build == Shape.ONE) ({ it.bar }) else null, ::dp)
         box(v, MAIN, if (build == Shape.ONE) null else ({ it.back }), ::dp)
         val side = look.apps.any { !it.left && WidgetIcons.installed(context, it) }
         v.setViewVisibility(R.id.wt_side, if (side) View.VISIBLE else View.GONE)
-        box(v, SIDE, if (build == Shape.TWO) ({ it.c.bar }) else null, ::dp)
+        box(v, SIDE, if (build == Shape.TWO) ({ it.bar }) else null, ::dp)
 
         v.setViewVisibility(R.id.wt_field, if (build == Shape.ONE) View.VISIBLE else View.GONE)
         if (build == Shape.ONE) {
@@ -114,7 +117,7 @@ internal class WidgetSkin(private val t: ThemeSpec, context: Context) {
         val own = !left && (build == Shape.KEYS || build == Shape.ROUND)
         val v = RemoteViews(context.packageName, if (own) R.layout.widget_theme_key else R.layout.widget_theme_icon)
         val lit = own && first && (build == Shape.KEYS || t.apart)
-        if (own) box(v, KEY, { if (lit) it.c.accent else it.c.bar }, ::dp)
+        if (own) box(v, KEY, { if (lit) it.c.accent else it.bar }, ::dp)
         v.setImageViewResource(R.id.widget_app_frame, icon(voice))
         v.tint(R.id.widget_app_frame) { if (left) it.ink else if (lit) it.c.onAccent else it.c.text }
         return v
