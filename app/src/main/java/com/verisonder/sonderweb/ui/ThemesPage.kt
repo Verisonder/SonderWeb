@@ -452,6 +452,15 @@ internal fun ThemesPage(ui: UiState) {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 4.dp, top = 1.dp),
                     )
+                    Text(
+                        t?.about ?: "The browser's own look.",
+                        color = p.mute,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 5.dp),
+                    )
                 }
             }
             if (line.size == 1) Spacer(Modifier.weight(1f))

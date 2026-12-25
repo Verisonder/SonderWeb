@@ -2061,6 +2061,7 @@ internal fun SettingsField(
     placeholder: String,
     focus: androidx.compose.ui.focus.FocusRequester? = null,
     onDone: (() -> Unit)? = null,
+    lines: Int = 1,
     onChange: (String) -> Unit,
 ) {
     val p = LocalPalette.current
@@ -2074,7 +2075,8 @@ internal fun SettingsField(
         BasicTextField(
             value,
             onChange,
-            singleLine = true,
+            singleLine = lines == 1,
+            maxLines = lines,
             textStyle = TextStyle(fontFamily = Inter, color = p.text, fontSize = 15.sp),
             cursorBrush = SolidColor(p.accent),
             keyboardOptions = if (onDone == null) androidx.compose.foundation.text.KeyboardOptions.Default else androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),

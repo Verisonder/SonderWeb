@@ -170,7 +170,7 @@ class ThemeDraft(start: ThemeSpec, from: String, val isNew: Boolean) {
     }
 
     fun restart(next: ThemeSpec, name: String) {
-        set(next.copy(id = spec.id, name = spec.name, author = "", credit = "", link = "", about = ""))
+        set(next.copy(id = spec.id, name = spec.name, author = "", credit = "", link = "", about = spec.about))
         from = name
         jumps++
     }
@@ -249,7 +249,7 @@ private fun ThemeEditor(ui: UiState, draft: ThemeDraft) = OwnLook(ui) {
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClickLabel = "Rename") {
+                    .clickable(onClickLabel = "Name and description") {
                         savingAfter = false
                         naming = true
                     }
@@ -406,9 +406,10 @@ private fun ThemeEditor(ui: UiState, draft: ThemeDraft) = OwnLook(ui) {
         draft.restart(it, it.name)
     }
     if (naming) {
-        NameDialog(t.name, if (savingAfter) "Save" else "Done", onDismiss = { naming = false }) { name ->
+        NameDialog(t.name, t.about, if (savingAfter) "Save" else "Done", onDismiss = { naming = false }) { name, about ->
             naming = false
-            if (savingAfter) save(ui, draft, name) else draft.set(draft.spec.copy(name = name))
+            draft.set(draft.spec.copy(name = name, about = about))
+            if (savingAfter) save(ui, draft, name)
         }
     }
     if (leaving) {
@@ -636,16 +637,22 @@ private fun FontChip(theme: ThemeSpec, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NameDialog(start: String, done: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
+private fun NameDialog(start: String, words: String, done: String, onDismiss: () -> Unit, onDone: (String, String) -> Unit) {
     val p = LocalPalette.current
     var name by remember { mutableStateOf(start) }
+    var about by remember { mutableStateOf(words) }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.card,
         title = { Text("Name your theme", color = p.text) },
-        text = { SettingsField(name, "Its name") { name = it.take(32) } },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SettingsField(name, "Its name") { name = it.take(32) }
+                SettingsField(about, "Description (optional)", lines = 4) { about = it.replace('\n', ' ').take(120) }
+            }
+        },
         confirmButton = {
-            TextButton({ onDone(name.trim()) }, enabled = name.isNotBlank()) { Text(done, color = if (name.isNotBlank()) p.accent else p.faint) }
+            TextButton({ onDone(name.trim(), about.trim()) }, enabled = name.isNotBlank()) { Text(done, color = if (name.isNotBlank()) p.accent else p.faint) }
         },
         dismissButton = { TextButton(onDismiss) { Text("Cancel", color = p.text) } },
     )
