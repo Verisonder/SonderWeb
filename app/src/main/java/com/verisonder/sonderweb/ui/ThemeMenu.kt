@@ -72,7 +72,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
@@ -304,13 +310,29 @@ private fun BoxScope.Full(
         val finger = rememberFinger(look)?.takeIf { com.verisonder.sonderweb.browser.Browser.prefs.themeMoves }
         Box(Modifier.fillMaxSize().background(p.bg).watched(finger).clickable(interactionSource = null, indication = null) { }) {
             ThemeArt(look, Modifier.fillMaxSize(), sun = false, finger = finger)
+            val scroll = rememberFromBottom(state, rows.size)
             Column(Modifier.fillMaxSize().padding(top = insets.top, bottom = insets.bottom + 12.dp)) {
                 // Everything near the thumb: the buttons at the bottom, its name and × under them.
                 Column(
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .verticalScroll(rememberFromBottom(state, rows.size), reverseScrolling = true)
+                        // What's pulled down fades out above the name, instead of being cut off.
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            val h = 28.dp.toPx().coerceAtMost(size.height)
+                            val shown = (scroll.value / h).coerceIn(0f, 1f)
+                            if (shown > 0f) {
+                                drawRect(
+                                    Brush.verticalGradient(listOf(Color.Black, Color.Black.copy(alpha = 1f - shown)), startY = size.height - h, endY = size.height),
+                                    topLeft = Offset(0f, size.height - h),
+                                    size = Size(size.width, h),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
+                        }
+                        .verticalScroll(scroll, reverseScrolling = true)
                         .padding(start = 20.dp, end = 20.dp, top = reach(), bottom = 8.dp),
                     verticalArrangement = Arrangement.Bottom,
                 ) {
