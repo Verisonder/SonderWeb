@@ -83,6 +83,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
@@ -2026,7 +2027,13 @@ private fun Action(title: String, sub: String, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun SettingsField(value: String, placeholder: String, onChange: (String) -> Unit) {
+internal fun SettingsField(
+    value: String,
+    placeholder: String,
+    focus: androidx.compose.ui.focus.FocusRequester? = null,
+    onDone: (() -> Unit)? = null,
+    onChange: (String) -> Unit,
+) {
     val p = LocalPalette.current
     Box(
         Modifier
@@ -2041,7 +2048,9 @@ internal fun SettingsField(value: String, placeholder: String, onChange: (String
             singleLine = true,
             textStyle = TextStyle(fontFamily = Inter, color = p.text, fontSize = 15.sp),
             cursorBrush = SolidColor(p.accent),
-            modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = if (onDone == null) androidx.compose.foundation.text.KeyboardOptions.Default else androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = if (onDone == null) androidx.compose.foundation.text.KeyboardActions.Default else androidx.compose.foundation.text.KeyboardActions(onDone = { onDone() }),
+            modifier = Modifier.fillMaxWidth().then(if (focus == null) Modifier else Modifier.focusRequester(focus)),
         )
     }
 }
@@ -2085,12 +2094,27 @@ private fun ClearDataDialog(onDone: () -> Unit) {
             1 -> what[0]
             else -> what.dropLast(1).joinToString(", ") + " and " + what.last()
         }
-        ConfirmDialog(
-            "Clear browsing data?",
-            "Your ${list} will be deleted. This can't be undone." + if (cookies) " You'll be signed out of sites." else "",
-            "Clear",
-            { sure = false },
-        ) { clear() }
+        // Only the word itself clears: no tap by mistake can.
+        var typed by remember { mutableStateOf("") }
+        val right = typed.trim().equals("clear", ignoreCase = true)
+        val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+        AlertDialog(
+            onDismissRequest = { sure = false },
+            containerColor = p.card,
+            title = { Text("Type \u201Cclear\u201D to confirm", color = p.text) },
+            text = {
+                Column {
+                    Text("Your $list will be deleted. This can't be undone." + if (cookies) " You'll be signed out of sites." else "", color = p.mute)
+                    Spacer(Modifier.height(16.dp))
+                    SettingsField(typed, "clear", focus, onDone = { if (right) clear() }) { typed = it.take(20) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { clear() }, enabled = right) { Text("Clear", color = if (right) p.danger else p.faint) }
+            },
+            dismissButton = { TextButton({ sure = false }) { Text("Cancel", color = p.text) } },
+        )
         return
     }
     AlertDialog(
