@@ -6,7 +6,7 @@ html.sw-look .header-wrap, html.sw-look #web_content_wrapper, html.sw-look .cont
 html.sw-look #header, html.sw-look .header, html.sw-look #react-duckbar, html.sw-look #react-layout {
   background: var(--sw-bg) !important;
   color: var(--sw-text) !important;
-  font-family: "SonderInter", system-ui, sans-serif !important;
+  font-family: var(--sw-font, "SonderWeb inter"), system-ui, sans-serif !important;
   box-shadow: none !important;
   border: 0 !important;
 }
@@ -77,7 +77,7 @@ html.sw-look {
   --ds-accent-tertiary-text-color: var(--sw-accent) !important;
   --ds-link-primary: var(--sw-accent) !important;
   --ds-link-header: var(--sw-accent) !important;
-  --theme-col-txt-title: var(--sw-accent) !important;
+  --theme-col-txt-title: var(--sw-title) !important;
   --theme-col-txt-button-ghost: var(--sw-accent) !important;
   --theme-col-txt-button-ghost-hover: var(--sw-accent) !important;
   --theme-col-txt-button-ghost-active: var(--sw-accent) !important;
@@ -177,7 +177,7 @@ html.sw-look {
   --theme-col-bg-header-transparent: transparent !important;
   --result-item-bg-transparent: transparent !important;
 }
-html.sw-look body * { font-family: "SonderInter", system-ui, sans-serif !important; }
+html.sw-look body * { font-family: var(--sw-font, "SonderWeb inter"), system-ui, sans-serif !important; }
 
 /* Clutter out: logo, menu, AI button, filter row, sidebar, promos, feedback, footer. */
 html.sw-look [data-testid="header-logo"],
@@ -205,7 +205,7 @@ html.sw-look [data-testid="search-form"],
 html.sw-look [data-testid="search-form-input-wrapper"] {
   background: var(--sw-field) !important;
   border: 0 !important;
-  border-radius: 24px !important;
+  border-radius: var(--sw-round, 24px) !important;
   box-shadow: none !important;
 }
 html.sw-look [data-testid="search-form"] input {
@@ -251,7 +251,7 @@ html.sw-look section[data-testid="mainline"] { padding-top: 12px !important; }
 html.sw-look article[data-testid="result"] {
   background: var(--sw-card) !important;
   border: 0 !important;
-  border-radius: 18px !important;
+  border-radius: var(--sw-corner, 18px) !important;
   box-shadow: none !important;
   margin: 0 12px 10px !important;
   padding: 14px 16px !important;
@@ -262,7 +262,7 @@ html.sw-look article[data-testid="result"] * {
 }
 html.sw-look [data-testid="result-title-a"],
 html.sw-look [data-testid="result-title-a"] span {
-  color: var(--sw-accent) !important;
+  color: var(--sw-title) !important;
   font-weight: 600 !important;
   font-size: 17px !important;
   text-decoration: none !important;
@@ -276,10 +276,29 @@ html.sw-look article[data-testid="result"] span,
 html.sw-look article[data-testid="result"] b { color: var(--sw-text); }
 html.sw-look [data-testid="result-extras-site-search-link"] > div {
   background: var(--sw-field) !important;
-  border-radius: 10px !important;
+  border-radius: var(--sw-small, 10px) !important;
 }
 
 /* Everything else DuckDuckGo draws in its own greys follows the browser's palette. */
 html.sw-look section, html.sw-look [data-testid="mainline"],
 html.sw-look ol.react-results--main > li { background: transparent !important; }
 html.sw-look a { color: var(--sw-accent); }
+
+/* A theme's results: in a drawn box, or without boxes and only a thin line between them. */
+html.sw-look.sw-outlines article[data-testid="result"] {
+  border: var(--sw-border) solid var(--sw-line) !important;
+  margin-bottom: 14px !important;
+}
+html.sw-look.sw-hard article[data-testid="result"] {
+  border: var(--sw-border) solid var(--sw-line) !important;
+  box-shadow: 4px 4px 0 var(--sw-line) !important;
+  margin: 0 16px 18px 12px !important;
+}
+html.sw-look.sw-outlines [data-testid="search-form"] { border: var(--sw-border) solid var(--sw-line) !important; }
+html.sw-look.sw-lines article[data-testid="result"] {
+  border-radius: 0 !important;
+  border-bottom: 1px solid var(--sw-line) !important;
+  margin: 0 16px !important;
+  padding: 18px 0 !important;
+}
+html.sw-look.sw-lines [data-testid="search-form"] { border: 1px solid var(--sw-line) !important; }

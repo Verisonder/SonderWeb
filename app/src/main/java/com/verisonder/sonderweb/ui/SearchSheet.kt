@@ -99,7 +99,7 @@ internal val LocalLook = androidx.compose.runtime.staticCompositionLocalOf<Theme
 
 /** Addresses in a pixel theme: a plain font, so a 5 isn't taken for an S. */
 @Composable
-private fun addressFont() = if (LocalLook.current?.font == ThemeFont.PIXEL) InterFonts else null
+private fun addressFont() = LocalLook.current?.let { addressFont(it) }
 
 /**
  * Typing an address or a search: a sheet that sits on the keyboard (or under the top edge),

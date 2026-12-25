@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -58,9 +59,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -69,17 +72,25 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -87,6 +98,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toSize
 import com.verisonder.sonderweb.R
 import com.verisonder.sonderweb.browser.Bar
 import com.verisonder.sonderweb.browser.Browser
@@ -108,6 +120,36 @@ import kotlinx.coroutines.launch
 
 /** The colours around the strips, for what opens from them. */
 private val LocalWhole = androidx.compose.runtime.staticCompositionLocalOf<Palette?> { null }
+
+/** Where each button is on the screen, for Make your own: they're dragged on the bar itself. */
+internal class BarSpots {
+    private val places = HashMap<Pair<Edge, BarItem>, androidx.compose.ui.geometry.Rect>()
+
+    /** Counts changes, so what's drawn around the buttons follows. */
+    var changes by mutableIntStateOf(0)
+        private set
+
+    /** How near counts as on the bar, in px. */
+    var near = 0f
+
+    fun at(edge: Edge, item: BarItem) = places[edge to item]
+
+    fun put(edge: Edge, item: BarItem, place: androidx.compose.ui.geometry.Rect) {
+        if (places.put(edge to item, place) != place) changes++
+    }
+}
+
+internal val LocalBarSpots = androidx.compose.runtime.staticCompositionLocalOf<BarSpots?> { null }
+
+/** The button being dragged: its place on the bar shows as an empty slot. */
+internal val LocalCarried = androidx.compose.runtime.compositionLocalOf<BarItem?> { null }
+
+@Composable
+private fun Modifier.spot(edge: Edge, item: BarItem): Modifier {
+    val spots = LocalBarSpots.current ?: return this
+    spots.near = with(LocalDensity.current) { 60.dp.toPx() }
+    return onGloballyPositioned { spots.put(edge, item, androidx.compose.ui.geometry.Rect(it.positionInRoot(), it.size.toSize())) }
+}
 
 /** Room under a hard shadow, and how far it falls. */
 internal val HardDrop = 4.dp
@@ -362,7 +404,7 @@ fun ThemeStrip(ui: UiState, tab: Tab?, look: ThemeSpec, s: StripSpec) {
                             ) {
                                 if (find && tab != null) FindBar(ui, tab) else Items(piece, ui, tab, look, s, pill, even = alone || (grows && !wide))
                             }
-                            if (main && BarItem.ADDRESS in piece) StripLoad(ui, tab, top, s.corner.dp, p.accent)
+                            if (main && BarItem.ADDRESS in piece) LoadRing(ui, tab, s.corner.dp, look.surface.border.dp, p.accent)
                         }
                     }
                 }
@@ -381,7 +423,7 @@ fun ThemeStrip(ui: UiState, tab: Tab?, look: ThemeSpec, s: StripSpec) {
                                 Items(all, ui, tab, look, s, pill = false, even = BarItem.ADDRESS !in all)
                             }
                         }
-                        if (main) StripLoad(ui, tab, top, 0.dp, p.accent)
+                        if (main) StripLoad(ui, tab, top, p.accent)
                     }
                     if (top && look.surface.border > 0) Box(Modifier.fillMaxWidth().height(look.surface.border.dp).background(p.line))
                 }
@@ -392,10 +434,42 @@ fun ThemeStrip(ui: UiState, tab: Tab?, look: ThemeSpec, s: StripSpec) {
 
 /** The loading line, on the strip's side that faces the page. It never makes the strip wider. */
 @Composable
-private fun BoxScope.StripLoad(ui: UiState, tab: Tab?, top: Boolean, corner: Dp, color: Color) {
+private fun BoxScope.StripLoad(ui: UiState, tab: Tab?, top: Boolean, color: Color) {
     if (tab == null || !tab.loading || tab.isBlank || ui.editing) return
-    Box(Modifier.matchParentSize().padding(horizontal = corner)) {
+    Box(Modifier.matchParentSize()) {
         Box(Modifier.align(if (top) Alignment.BottomCenter else Alignment.TopCenter)) { LoadLine(tab, color) }
+    }
+}
+
+/** On a floating bar the loading line runs all the way round it, over its border: from the top left
+ *  corner, clockwise. */
+@Composable
+private fun BoxScope.LoadRing(ui: UiState, tab: Tab?, corner: Dp, border: Dp, color: Color) {
+    if (tab == null || !tab.loading || tab.isBlank || ui.editing) return
+    val w = loaded(tab)
+    val path = remember { Path() }
+    val part = remember { Path() }
+    val measure = remember { PathMeasure() }
+    Canvas(Modifier.matchParentSize()) {
+        val line = maxOf(border, 2.dp).toPx()
+        val half = line / 2
+        val r = (corner.toPx() - half).coerceIn(0f, (minOf(size.width, size.height) - line) / 2)
+        val right = size.width - half
+        val bottom = size.height - half
+        path.reset()
+        path.moveTo(half + r, half)
+        path.lineTo(right - r, half)
+        path.arcTo(Rect(right - 2 * r, half, right, half + 2 * r), -90f, 90f, false)
+        path.lineTo(right, bottom - r)
+        path.arcTo(Rect(right - 2 * r, bottom - 2 * r, right, bottom), 0f, 90f, false)
+        path.lineTo(half + r, bottom)
+        path.arcTo(Rect(half, bottom - 2 * r, half + 2 * r, bottom), 90f, 90f, false)
+        path.lineTo(half, half + r)
+        path.arcTo(Rect(half, half, half + 2 * r, half + 2 * r), 180f, 90f, false)
+        measure.setPath(path, false)
+        part.reset()
+        measure.getSegment(0f, measure.length * w.value, part, true)
+        drawPath(part, color, style = Stroke(line, cap = StrokeCap.Round))
     }
 }
 
@@ -428,7 +502,7 @@ private fun StripAddress(ui: UiState, tab: Tab?, look: ThemeSpec, s: StripSpec, 
     // It follows the strip's corners, that little further in.
     val corner = if (s.floating) (s.corner - 7).coerceAtLeast(0).dp else look.surface.corner.dp
     val shape = RoundedCornerShape(corner)
-    BoxWithConstraints(modifier.padding(horizontal = if (hard) 4.dp else 1.dp)) {
+    BoxWithConstraints(modifier.padding(horizontal = if (hard) 4.dp else 1.dp).spot(s.edge, BarItem.ADDRESS)) {
         Omnibox(
             ui,
             tab,
@@ -442,12 +516,16 @@ private fun StripAddress(ui: UiState, tab: Tab?, look: ThemeSpec, s: StripSpec, 
             color = if (s.floating && (look.surface.fill == Fill.GLASS || look.apart)) Color.Transparent else p.field,
             wrap = pill,
             shield = maxWidth >= 190.dp,
-            // In pixel letters a 5 looks like an S: an address has to be told apart exactly.
-            font = if (look.font == ThemeFont.PIXEL) InterFonts else null,
+            font = addressFont(look),
         )
         NewTabBubble(pop, top)
     }
 }
+
+/** The font an address is written in; null: the theme's. In pixel letters a 5 looks like an S, and
+ *  in a font from anywhere a letter could look like another one: an address has to be exact. */
+internal fun addressFont(look: ThemeSpec): androidx.compose.ui.text.font.FontFamily? =
+    if (look.font == ThemeFont.PIXEL || look.font == ThemeFont.OWN) InterFonts else null
 
 /** One button of a strip. */
 @Composable
@@ -469,8 +547,13 @@ private fun StripButton(item: BarItem, ui: UiState, tab: Tab?, look: ThemeSpec, 
     val key = if (hard) modifier.surface(look.surface, look.surface.corner.dp, if (lit) p.accent else p.field, p.line) else modifier.clip(RoundedCornerShape(look.surface.corner.dp))
     // The tabs button and the profile picture bring their own touch handling.
     val own = item == BarItem.TABS || (item == BarItem.HOME && com.verisonder.sonderweb.data.Profiles.enabled)
+    if (LocalCarried.current == item) {
+        Box(modifier.spot(s.edge, item).slot(ink))
+        return
+    }
+    val placed = if (tab != null && (item == BarItem.HOME || item == BarItem.MENU)) Modifier.onGloballyPositioned { ui.spots[item] = it.boundsInRoot() } else Modifier.spot(s.edge, item)
     Box(
-        if (own) key else key.clickable(enabled = on) { tab?.let { press(item, ui, it) } },
+        placed.then(if (own) key else key.clickable(enabled = on) { tab?.let { press(item, ui, it) } }),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -485,14 +568,14 @@ private fun StripButton(item: BarItem, ui: UiState, tab: Tab?, look: ThemeSpec, 
                 own && tab != null -> if (s.labels) Scaled(0.72f) { ProfileHomeButton(ui, tab, top, plain = true) } else ProfileHomeButton(ui, tab, top)
                 else -> Icon(
                     stripIcon(item, look.icons, stop = item == BarItem.RELOAD && tab?.loading == true),
-                    if (s.labels) null else label(item),
+                    if (s.labels) null else barName(item),
                     tint = ink,
                     modifier = Modifier.size(24.dp).alpha(if (on) 1f else 0.38f),
                 )
             } }
             if (s.labels) {
                 Text(
-                    label(item),
+                    barName(item),
                     color = ink,
                     fontSize = 12.sp,
                     lineHeight = 14.sp,
@@ -530,7 +613,7 @@ private fun press(item: BarItem, ui: UiState, tab: Tab) {
     }
 }
 
-private fun label(item: BarItem): String = when (item) {
+internal fun barName(item: BarItem): String = when (item) {
     BarItem.ADDRESS -> "Address"
     BarItem.BACK -> "Back"
     BarItem.FORWARD -> "Forward"
@@ -539,7 +622,7 @@ private fun label(item: BarItem): String = when (item) {
     BarItem.SEARCH -> "Search"
     BarItem.NEW_TAB -> "New"
     BarItem.TABS -> "Tabs"
-    BarItem.BOOKMARKS -> "Saved"
+    BarItem.BOOKMARKS -> "Bookmarks"
     BarItem.HISTORY -> "History"
     BarItem.PRIVATE -> "Private"
     BarItem.SHARE -> "Share"

@@ -1,16 +1,18 @@
 package com.verisonder.sonderweb.ui
 
 import android.text.format.DateFormat
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -42,18 +44,29 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Fill as GeometryFill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -76,7 +89,9 @@ import com.verisonder.sonderweb.core.Edge
 import com.verisonder.sonderweb.core.SitesStyle
 import com.verisonder.sonderweb.core.StartArt
 import com.verisonder.sonderweb.core.StartBlock
+import com.verisonder.sonderweb.core.SvgPath
 import com.verisonder.sonderweb.core.ThemeFont
+import com.verisonder.sonderweb.core.ThemeRole
 import com.verisonder.sonderweb.core.ThemeSpec
 import com.verisonder.sonderweb.core.UrlText
 import com.verisonder.sonderweb.data.Profiles
@@ -85,7 +100,9 @@ import com.verisonder.sonderweb.data.SiteIcons
 import com.verisonder.sonderweb.data.ThemeFiles
 import com.verisonder.sonderweb.data.Weather
 import java.util.Date
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** The pixel theme's digits: in its letters a 5 looks like an S. */
 private val PixelDigits = FontFamily(Font(R.font.clock_silkscreen))
@@ -149,7 +166,7 @@ internal fun ThemeStart(ui: UiState, tab: Tab?, look: ThemeSpec, bar: ThemeSpec?
         if (prefs.showShortcuts) {
             when (look.start.sites) {
                 SitesStyle.WORDS -> Words(shortcuts, onOpen = { s -> tab?.let { Browser.load(it, s.url) } }, onEdit = { editing = it }, onAdd = { editing = -1 })
-                SitesStyle.TILES -> CompositionLocalProvider(LocalTileCorner provides look.surface.corner.coerceAtMost(26).dp) {
+                SitesStyle.TILES -> CompositionLocalProvider(LocalTileCorner provides look.surface.corner.coerceAtMost(26).dp, LocalSiteLook provides look) {
                     ShortcutGrid(
                         shortcuts,
                         onOpen = { s -> tab?.let { Browser.load(it, s.url) } },
@@ -169,9 +186,10 @@ internal fun ThemeStart(ui: UiState, tab: Tab?, look: ThemeSpec, bar: ThemeSpec?
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)) {
+    val finger = rememberFinger(look)?.takeIf { !small }
+    BoxWithConstraints(Modifier.fillMaxSize().background(p.bg).watched(finger)) {
         // Still in small pictures of it, and while a panel covers it.
-        ThemeArt(look, Modifier.fillMaxSize(), sun = true, moves = !small && ui.panel == Panel.None)
+        ThemeArt(look, Modifier.fillMaxSize(), sun = true, moves = !small && ui.panel == Panel.None, finger = finger)
         val room = (maxHeight - top - bottom).coerceAtLeast(0.dp)
         Column(
             Modifier
@@ -370,10 +388,125 @@ private fun Modifier.drift(): Modifier {
     }
 }
 
+private fun Palette.role(r: ThemeRole): Color = when (r) {
+    ThemeRole.PAGE -> bg
+    ThemeRole.BAR -> bar
+    ThemeRole.FIELD -> field
+    ThemeRole.CARD -> card
+    ThemeRole.LINE -> line
+    ThemeRole.TEXT -> text
+    ThemeRole.MUTE -> mute
+    ThemeRole.ACCENT -> accent
+}
+
+/** A finger on the screen, for what makes room for it. */
+internal class Finger(private val scope: CoroutineScope) {
+    val at = Animatable(Offset.Zero, Offset.VectorConverter)
+
+    /** 0 away … 1 on the screen. */
+    val here = Animatable(0f)
+    private var down = false
+
+    fun move(to: Offset) {
+        val first = !down
+        down = true
+        scope.launch {
+            // A new touch starts where it is; then it follows with a little weight.
+            if (first && here.value < 0.05f) at.snapTo(to) else at.animateTo(to, spring(dampingRatio = 0.8f, stiffness = 900f))
+        }
+        if (first) scope.launch { here.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 380f)) }
+    }
+
+    fun leave() {
+        if (!down) return
+        down = false
+        scope.launch { here.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 170f)) }
+    }
+}
+
+/** The finger over [look]'s dots; null when it has none. */
+@Composable
+internal fun rememberFinger(look: ThemeSpec): Finger? {
+    val scope = rememberCoroutineScope()
+    val finger = remember { Finger(scope) }
+    return finger.takeIf { look.start.art == StartArt.DOTS }
+}
+
+/** Only watches: taps, scrolling and swipes go on as always. */
+internal fun Modifier.watched(finger: Finger?): Modifier = if (finger == null) this else pointerInput(finger) {
+    awaitPointerEventScope {
+        while (true) {
+            val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.pressed }
+            if (c != null) finger.move(c.position) else finger.leave()
+        }
+    }
+}
+
+/** A grid of faint dots. Near a finger they move aside, grow and light up. */
+@Composable
+private fun Dots(color: Color, lit: Color, finger: Finger?, modifier: Modifier) {
+    val paint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { strokeCap = android.graphics.Paint.Cap.ROUND } }
+    // One array for all of them, used again for every frame.
+    val all = remember { arrayOf(FloatArray(0)) }
+    Canvas(modifier) {
+        val gap = 14.dp.toPx()
+        val dot = 2.6.dp.toPx()
+        val columns = (size.width / gap + 0.5f).toInt()
+        val rows = (size.height / gap + 0.5f).toInt()
+        val n = columns * rows * 2
+        if (n <= 0) return@Canvas
+        if (all[0].size < n) all[0] = FloatArray(n)
+        val xy = all[0]
+        val on = (finger?.here?.value ?: 0f).coerceAtLeast(-0.15f)
+        val at = finger?.at?.value ?: Offset.Zero
+        val reach = 104.dp.toPx()
+        val push = 26.dp.toPx()
+        var i = 0
+        for (r in 0 until rows) for (k in 0 until columns) {
+            var x = gap / 2 + k * gap
+            var y = gap / 2 + r * gap
+            if (on != 0f) {
+                val dx = x - at.x
+                val dy = y - at.y
+                val far = dx * dx + dy * dy
+                if (far < reach * reach) {
+                    val d = kotlin.math.sqrt(far).coerceAtLeast(0.01f)
+                    val f = 1f - d / reach
+                    // Right under the finger there's nowhere to go yet: it eases in from the middle.
+                    val m = on * push * f * f * minOf(1f, d / (gap * 0.6f)) * 1.6f
+                    x += dx / d * m
+                    y += dy / d * m
+                }
+            }
+            xy[i++] = x
+            xy[i++] = y
+        }
+        paint.color = color.toArgb()
+        paint.strokeWidth = dot
+        drawContext.canvas.nativeCanvas.drawPoints(xy, 0, n, paint)
+        if (on > 0.01f) {
+            // The near ones once more, bigger and brighter.
+            val glow = on.coerceIn(0f, 1f)
+            var j = 0
+            while (j < n) {
+                val x = xy[j]
+                val y = xy[j + 1]
+                j += 2
+                val dx = x - at.x
+                val dy = y - at.y
+                val far = dx * dx + dy * dy
+                if (far >= reach * reach) continue
+                val f = (1f - kotlin.math.sqrt(far) / reach) * glow
+                drawCircle(lerp(color, lit, f), radius = dot / 2 * (1f + 0.9f * f), center = Offset(x, y))
+            }
+        }
+    }
+}
+
 /** The theme's drawing behind the start page. [sun]: with the disc over the waves. [moves]: the
  *  big disc drifts a little. */
 @Composable
-internal fun ThemeArt(look: ThemeSpec, modifier: Modifier, sun: Boolean, moves: Boolean = false) {
+internal fun ThemeArt(look: ThemeSpec, modifier: Modifier, sun: Boolean, moves: Boolean = false, finger: Finger? = null) {
     val art = look.start.art
     if (art == StartArt.NONE) return
     val p = LocalPalette.current
@@ -388,6 +521,25 @@ internal fun ThemeArt(look: ThemeSpec, modifier: Modifier, sun: Boolean, moves: 
         }
         return
     }
+    if (art == StartArt.SHAPES) {
+        val shapes = remember(look.start.shapes) {
+            look.start.shapes.mapNotNull { s -> runCatching { PathParser().parsePathString(s.path).toPath() }.getOrNull()?.let { s to it } }
+        }
+        Canvas(modifier.clipToBounds()) {
+            // They fill the screen, whatever its shape, from the bottom up.
+            val k = maxOf(size.width / SvgPath.WIDE, size.height / SvgPath.HIGH)
+            withTransform({
+                translate((size.width - SvgPath.WIDE * k) / 2, size.height - SvgPath.HIGH * k)
+                scale(k, k, Offset.Zero)
+            }) {
+                shapes.forEach { (s, path) ->
+                    val color = if (s.color != 0) Color(s.color) else p.role(s.role)
+                    drawPath(path, color, alpha = s.alpha / 100f, style = if (s.stroke > 0) Stroke(s.stroke.toFloat(), cap = StrokeCap.Round, join = StrokeJoin.Round) else GeometryFill)
+                }
+            }
+        }
+        return
+    }
     // With colours from somewhere else, the drawing takes those: its own could swallow the text.
     val own = p.bg == Color(look.colors.bg)
     val c = when {
@@ -395,11 +547,15 @@ internal fun ThemeArt(look: ThemeSpec, modifier: Modifier, sun: Boolean, moves: 
         look.start.artColor == 0 -> p.line
         else -> Color(look.start.artColor)
     }
+    if (art == StartArt.DOTS) {
+        Dots(c, lerp(c, p.text, 0.75f), finger, modifier)
+        return
+    }
     Canvas(if (moves && art == StartArt.DISC) modifier.drift() else modifier) {
         val w = size.width
         val h = size.height
         when (art) {
-            StartArt.NONE, StartArt.PICTURE -> Unit
+            StartArt.NONE, StartArt.PICTURE, StartArt.SHAPES -> Unit
             StartArt.CHECKS -> {
                 val cell = 28.dp.toPx()
                 var y = 0
@@ -412,21 +568,8 @@ internal fun ThemeArt(look: ThemeSpec, modifier: Modifier, sun: Boolean, moves: 
                     y++
                 }
             }
-            StartArt.DOTS -> {
-                val gap = 14.dp.toPx()
-                val dots = buildList {
-                    var y = gap / 2
-                    while (y < h) {
-                        var x = gap / 2
-                        while (x < w) {
-                            add(Offset(x, y))
-                            x += gap
-                        }
-                        y += gap
-                    }
-                }
-                drawPoints(dots, PointMode.Points, c, strokeWidth = 2.6.dp.toPx(), cap = StrokeCap.Round)
-            }
+            // Drawn by themselves (see [Dots]).
+            StartArt.DOTS -> Unit
             StartArt.DISC -> drawCircle(c, radius = 215.dp.toPx(), center = Offset(65.dp.toPx(), 85.dp.toPx()))
             StartArt.WAVES -> {
                 if (sun) drawCircle(p.accent, radius = 58.dp.toPx(), center = Offset(w * 0.72f, h * 0.22f))

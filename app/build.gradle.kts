@@ -154,16 +154,16 @@ val unpackUblock by tasks.registering(Sync::class) {
         into("js")
     }
     from(layout.projectDirectory.dir("src/main/res/font")) {
-        include("inter_regular.ttf", "inter_semibold.ttf")
+        include("inter_regular.ttf", "inter_semibold.ttf", "theme_*.ttf")
         into("css/fonts")
     }
     into(layout.projectDirectory.dir("src/main/assets/extensions/ublock"))
 }
 
-// The built-in "SonderWeb look" extension uses the app's own Inter font files (copied, not committed).
+// The built-in "SonderWeb look" extension uses the app's own font files (copied, not committed).
 val styleFonts by tasks.registering(Sync::class) {
     from(layout.projectDirectory.dir("src/main/res/font")) {
-        include("inter_regular.ttf", "inter_semibold.ttf")
+        include("inter_regular.ttf", "inter_semibold.ttf", "theme_*.ttf")
     }
     into(layout.projectDirectory.dir("src/main/assets/extensions/style/fonts"))
 }

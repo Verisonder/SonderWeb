@@ -5,13 +5,18 @@ import com.verisonder.sonderweb.core.BehaviorSpec
 import com.verisonder.sonderweb.core.ClockStyle
 import com.verisonder.sonderweb.core.Edge
 import com.verisonder.sonderweb.core.Fill
+import com.verisonder.sonderweb.core.MOST_SHAPES
 import com.verisonder.sonderweb.core.MenuItem
 import com.verisonder.sonderweb.core.MenuSpec
 import com.verisonder.sonderweb.core.MenuStyle
 import com.verisonder.sonderweb.core.OtherColors
+import com.verisonder.sonderweb.core.ResultStyle
+import com.verisonder.sonderweb.core.SearchSpec
 import com.verisonder.sonderweb.core.SettingsSpec
 import com.verisonder.sonderweb.core.SettingsStyle
 import com.verisonder.sonderweb.core.Shade
+import com.verisonder.sonderweb.core.ShapeSpec
+import com.verisonder.sonderweb.core.SiteLook
 import com.verisonder.sonderweb.core.SitesStyle
 import com.verisonder.sonderweb.core.StartArt
 import com.verisonder.sonderweb.core.StartBlock
@@ -21,9 +26,11 @@ import com.verisonder.sonderweb.core.StripSpec
 import com.verisonder.sonderweb.core.SurfaceSpec
 import com.verisonder.sonderweb.core.TabsSpec
 import com.verisonder.sonderweb.core.TabsStyle
+import com.verisonder.sonderweb.core.ThemeCode
 import com.verisonder.sonderweb.core.ThemeColors
 import com.verisonder.sonderweb.core.ThemeFont
 import com.verisonder.sonderweb.core.ThemeIcons
+import com.verisonder.sonderweb.core.ThemeRole
 import com.verisonder.sonderweb.core.ThemeSpec
 import com.verisonder.sonderweb.core.safe
 import org.json.JSONArray
@@ -74,9 +81,14 @@ object ThemeFile {
         .put("start", with(t.start) {
             JSONObject().put("blocks", names(blocks)).put("clock", clock.name).put("sites", sites.name).put("art", art.name)
                 .put("art_color", if (artColor == 0) "" else hex(artColor)).put("picture", picture).put("sites_low", sitesLow)
+                .put("site_icons", icons.name)
+                .also { o -> if (shapes.isNotEmpty()) o.put("shapes", JSONArray().also { a -> shapes.forEach { a.put(shape(it)) } }) }
         })
         .put("settings", with(t.settings) {
             JSONObject().put("style", style.name).put("columns", columns).put("low", low)
+        })
+        .put("search", with(t.search) {
+            JSONObject().put("results", results.name).put("accent_titles", accentTitles)
         })
         .put("behavior", with(t.behavior) {
             JSONObject().put("swipe_up_tabs", swipeUpTabs).put("hold_to_copy", holdToCopy).put("jumps", jumps)
@@ -84,6 +96,46 @@ object ThemeFile {
         .also { o ->
             t.other?.let { o.put("other", colors(it.colors).put("art_color", if (it.artColor == 0) "" else hex(it.artColor))) }
         }
+
+    private fun shape(s: ShapeSpec) = JSONObject().put("path", s.path)
+        .put("color", if (s.color == 0) s.role.name else hex(s.color)).put("alpha", s.alpha).put("stroke", s.stroke)
+
+    private fun shape(o: JSONObject): ShapeSpec {
+        val c = o.optString("color")
+        return ShapeSpec(
+            path = o.optString("path"),
+            role = pick(c, ThemeRole.LINE),
+            color = if (c.startsWith("#")) color(o, "color") else 0,
+            alpha = o.optInt("alpha", 100),
+            stroke = o.optInt("stroke", 0),
+        )
+    }
+
+    /** The theme as text to edit (see [ThemeCode]), without what the app fills in itself. */
+    fun code(t: ThemeSpec): String {
+        val o = json(t)
+        FILLED_IN.forEach { o.remove(it) }
+        if (t.fontFile.isEmpty()) o.remove("font_file")
+        if (t.start.picture.isEmpty()) o.getJSONObject("start").remove("picture")
+        return ThemeCode.write(tree(o))
+    }
+
+    /** [text] as a theme that stays [t] by name of file and maker; null when [ThemeCode] finds
+     *  something wrong with it. */
+    fun fromCode(text: String, t: ThemeSpec): ThemeSpec? {
+        if (ThemeCode.problem(text) != null) return null
+        return runCatching {
+            parse(JSONObject(text).put("sonderweb_theme", FORMAT).put("id", t.id).put("author", t.author).put("credit", t.credit).put("link", t.link).put("about", t.about))
+        }.getOrNull()?.copy(id = t.id)
+    }
+
+    private val FILLED_IN = listOf("sonderweb_theme", "id", "author", "credit", "link", "about")
+
+    private fun tree(v: Any?): Any? = when (v) {
+        is JSONObject -> LinkedHashMap<String, Any?>().also { m -> v.keys().forEach { m[it] = tree(v.get(it)) } }
+        is JSONArray -> (0 until v.length()).map { tree(v.get(it)) }
+        else -> v
+    }
 
     private fun colors(c: ThemeColors): JSONObject = with(c) {
         JSONObject().put("dark", dark).put("bg", hex(bg)).put("bar", hex(bar)).put("field", hex(field))
@@ -152,9 +204,14 @@ object ThemeFile {
                 artColor = if (start.optString("art_color").isEmpty()) 0 else color(start, "art_color"),
                 picture = start.optString("picture"),
                 sitesLow = start.optBoolean("sites_low"),
+                icons = pick(start.optString("site_icons"), SiteLook.OWN),
+                shapes = (start.optJSONArray("shapes") ?: JSONArray()).let { a -> (0 until minOf(a.length(), MOST_SHAPES)).mapNotNull { a.optJSONObject(it) }.map(::shape) },
             ),
             settings = (o.optJSONObject("settings") ?: JSONObject()).let {
                 SettingsSpec(pick(it.optString("style"), SettingsStyle.LIST), it.optInt("columns", 2), it.optBoolean("low"))
+            },
+            search = (o.optJSONObject("search") ?: JSONObject()).let {
+                SearchSpec(pick(it.optString("results"), ResultStyle.CARDS), it.optBoolean("accent_titles", true))
             },
             behavior = (o.optJSONObject("behavior") ?: JSONObject()).let {
                 BehaviorSpec(it.optBoolean("swipe_up_tabs"), it.optBoolean("hold_to_copy"), it.optBoolean("jumps"))

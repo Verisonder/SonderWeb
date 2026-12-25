@@ -124,12 +124,19 @@ class UiState {
     /** The profile list is open (from the profile picture). */
     var profiles by mutableStateOf(false)
 
+    /** Where a theme's buttons are on the screen, for what opens from them. */
+    val spots = HashMap<com.verisonder.sonderweb.core.BarItem, androidx.compose.ui.geometry.Rect>()
+
     /** The theme being made (Settings › Appearance › Make your own): kept until it's saved or dropped. */
     var draft by mutableStateOf<ThemeDraft?>(null)
 
     /** Settings opens at this page (its name), once. */
     var settingsPage by mutableStateOf<String?>(null)
 }
+
+/** This view, taken out of wherever it still is: when a screen is built anew, the new place can come
+ *  before the old one has let go, and a view in two places stops the app. */
+internal fun <T : android.view.View> T.loose(): T = also { (it.parent as? android.view.ViewGroup)?.removeView(it) }
 
 @Composable
 fun BrowserScreen(activity: MainActivity) {
@@ -444,7 +451,7 @@ fun BrowserScreen(activity: MainActivity) {
                 ) {
                     Box(Modifier.fillMaxWidth().height(with(density) { safeTop.toDp() }).background(edgeTop).align(Alignment.TopCenter))
                     AndroidView(
-                        factory = { activity.geckoView },
+                        factory = { activity.geckoView.loose() },
                         modifier = Modifier
                             .fillMaxSize()
                             .then(
@@ -645,7 +652,7 @@ fun BrowserScreen(activity: MainActivity) {
             FirstSyncAsk(ui)
             com.verisonder.sonderweb.browser.Translate.ask?.let { TranslateDialog(it) }
             ui.sendTab?.let { (title, url) -> SendTabDialog(title, url) { ui.sendTab = null } }
-            ProfileSwitcher(ui, barTop)
+            ProfileSwitcher(ui, barTop, look)
             ui.shred?.let { site ->
                 ConfirmDialog(
                     "Shred $site?",
@@ -1264,6 +1271,18 @@ fun BarButton(
 /** A thin progress line at the top of the bar while a page loads. */
 @Composable
 fun LoadLine(tab: com.verisonder.sonderweb.browser.Tab, color: androidx.compose.ui.graphics.Color) {
+    val w = loaded(tab)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(2.dp)
+            .drawBehind { drawRect(color, size = androidx.compose.ui.geometry.Size(size.width * w.value, size.height)) },
+    )
+}
+
+/** How much of the page is there, 0 to 1. */
+@Composable
+internal fun loaded(tab: com.verisonder.sonderweb.browser.Tab): androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D> {
     // Read here, so each step of the loading redraws this line and not the whole bar.
     val progress = tab.progress
     // Glides to each new value instead of jumping; a fresh load starts again from the left.
@@ -1276,12 +1295,7 @@ fun LoadLine(tab: com.verisonder.sonderweb.browser.Tab, color: androidx.compose.
             w.animateTo(t, androidx.compose.animation.core.tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         }
     }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(2.dp)
-            .drawBehind { drawRect(color, size = androidx.compose.ui.geometry.Size(size.width * w.value, size.height)) },
-    )
+    return w
 }
 
 /** The status bar's height, also while it is hidden. */

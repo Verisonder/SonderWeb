@@ -1,5 +1,5 @@
 Clock fonts in res/font/clock_*.ttf (digits and colon only; the Dot font's colon redrawn as two dots; variable fonts fixed at one weight),
-and theme fonts in res/font/theme_*.ttf (Latin letters only, fixed weights).
+and theme fonts in res/font/theme_*.ttf (Latin letters only, fixed weights; Pixelify Sans without its joined fi and fl).
 
 Copyright 2023 The Bungee Project Authors (https://github.com/djrrb/Bungee)
 Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)

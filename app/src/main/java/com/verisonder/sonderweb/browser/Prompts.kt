@@ -139,7 +139,8 @@ object Prompts {
     private fun savesPasswords() =
         com.verisonder.sonderweb.sync.FxSync.enabled && com.verisonder.sonderweb.sync.FxSync.fillPasswords
 
-    fun delegate(tab: Tab) = object : PromptDelegate {
+    /** [look]: for uBlock Origin's panel, which asks for the theme's colours this way. */
+    fun delegate(tab: Tab, look: (() -> String)? = null) = object : PromptDelegate {
 
         override fun onAlertPrompt(
             session: GeckoSession,
@@ -177,6 +178,7 @@ object Prompts {
             session: GeckoSession,
             prompt: PromptDelegate.TextPrompt,
         ): GeckoResult<PromptResponse>? {
+            if (look != null && prompt.message == "sonderweb-look") return GeckoResult.fromValue(prompt.confirm(look()))
             val r = GeckoResult<PromptResponse>()
             track(
                 PromptUi.TextInput(

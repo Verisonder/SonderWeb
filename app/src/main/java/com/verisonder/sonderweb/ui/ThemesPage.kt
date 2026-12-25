@@ -6,11 +6,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -79,8 +83,8 @@ import com.verisonder.sonderweb.data.AppTheme
 import kotlinx.coroutines.launch
 
 /** The size, in dp, of the phone a small picture of a theme shows. */
-private const val PHONE_W = 392f
-private const val PHONE_H = 780f
+internal const val PHONE_W = 392f
+internal const val PHONE_H = 780f
 
 /** Uses exactly these parts, everywhere at once. */
 internal fun use(ui: UiState, parts: Map<ThemePart, ThemeSpec>) {
@@ -133,6 +137,7 @@ private fun nameOf(part: ThemePart): String = when (part) {
     ThemePart.SETTINGS -> "Settings"
     ThemePart.BEHAVIOR -> "Swipes and long presses"
     ThemePart.WIDGET -> "Search widget"
+    ThemePart.SEARCH -> "Search page"
 }
 
 private fun about(part: ThemePart, t: ThemeSpec?): String? = when (part) {
@@ -144,6 +149,7 @@ private fun about(part: ThemePart, t: ThemeSpec?): String? = when (part) {
         ).joinToString(", ").replaceFirstChar { it.uppercase() }
     }
     ThemePart.WIDGET -> if (t == null) null else "On your home screen, now or when you add it"
+    ThemePart.SEARCH -> if (t == null) null else "DuckDuckGo's results"
     ThemePart.BAR -> if (t == null) null else "Where it sits, its buttons and the search box"
     else -> null
 }
@@ -345,7 +351,7 @@ private fun LightOrDark(ui: UiState) {
     val p = LocalPalette.current
     val prefs = Browser.prefs
     val now = ui.themeVersion.let { prefs.theme }
-    val round = RoundedCornerShape((LocalSettingsLook.current?.surface?.corner ?: 18).coerceAtMost(22).dp)
+    val round = RoundedCornerShape((minOf(LocalSettingsLook.current?.surface?.corner ?: 18, 28) - 6).coerceAtLeast(0).dp)
     Row(
         Modifier.padding(horizontal = 16.dp).fillMaxWidth().settingsCard(18.dp).padding(6.dp).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -506,19 +512,23 @@ internal fun ThemePicture(
     font: ThemeSpec? = start,
     // In light or dark colours, like the browser itself.
     dark: Boolean = AppTheme.dark,
+    /** How high the phone in it is, in dp: a lower one for a wide picture. */
+    high: Float = PHONE_H,
+    over: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val prefs = Browser.prefs
     @Suppress("NAME_SHADOWING") val start = remember(start, dark) { start?.shown(dark) }
     @Suppress("NAME_SHADOWING") val bar = remember(bar, dark) { bar?.shown(dark) }
     val palette = colors?.let { paletteOf(it.shown(dark)) } ?: paletteFor(prefs.theme, prefs.pureBlack)
-    BoxWithConstraints(modifier.aspectRatio(PHONE_W / PHONE_H)) {
+    BoxWithConstraints(modifier.aspectRatio(PHONE_W / high)) {
         val scale = maxWidth.value / PHONE_W
         CompositionLocalProvider(
             LocalPalette provides palette,
             LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = fontOf(font)),
         ) {
             Scaled(scale) {
-                Box(Modifier.fillMaxSize().background(palette.bg)) {
+                // (The phone in the picture has no gesture bar or camera hole.)
+                Box(Modifier.fillMaxSize().background(palette.bg).consumeWindowInsets(WindowInsets.safeDrawing)) {
                     val tab = Browser.tabs.firstOrNull { !it.isPrivate }
                     if (start != null) ThemeStart(ui, null, start, bar, small = true) else if (tab != null) StartPage(ui, preview = tab, theme = null)
                     if (bar != null) {
@@ -529,6 +539,7 @@ internal fun ThemePicture(
                     } else if (tab != null) {
                         StartControls(ui, tab, Modifier.align(Alignment.BottomEnd).padding(14.dp))
                     }
+                    over?.invoke(this)
                 }
             }
         }

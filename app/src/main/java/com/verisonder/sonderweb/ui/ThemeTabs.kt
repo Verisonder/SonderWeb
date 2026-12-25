@@ -6,10 +6,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
@@ -127,7 +128,7 @@ internal fun ThemeTabs(
 }
 
 /** The buttons that mean something under the tab list. */
-private val TabButtons = setOf(BarItem.NEW_TAB, BarItem.HISTORY, BarItem.BOOKMARKS, BarItem.PRIVATE, BarItem.TABS, BarItem.MENU, BarItem.BACK)
+internal val TabButtons = setOf(BarItem.NEW_TAB, BarItem.HISTORY, BarItem.BOOKMARKS, BarItem.PRIVATE, BarItem.TABS, BarItem.MENU, BarItem.BACK)
 
 private fun titleOf(tab: Tab): String = tab.title.ifBlank { UrlText.host(tab.pendingUrl ?: tab.url).ifEmpty { tab.displayTitle } }
 
@@ -167,7 +168,8 @@ private fun Card(tab: Tab, look: ThemeSpec, on: Boolean, accent: Color, onClick:
     ) {
         Box(Modifier.fillMaxWidth().height(if (look.tabs.columns == 3) 130.dp else 184.dp).padding(2.dp).clip(RoundedCornerShape((look.surface.corner - 2).coerceAtLeast(0).dp))) {
             Picture(tab, Modifier.fillMaxSize())
-            Cross(tab, look, Color.White, Modifier.align(Alignment.TopEnd).padding(8.dp).size(32.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xB3101214)))
+            // As far from the side as from the top of the corner it's in.
+            Cross(tab, look, Color.White, Modifier.align(Alignment.TopEnd).padding((look.surface.corner - 18).coerceIn(8, 14).dp).size(32.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xB3101214)))
         }
         Text(
             titleOf(tab),
@@ -242,6 +244,42 @@ private fun Stacked(tab: Tab, look: ThemeSpec, on: Boolean, accent: Color, last:
     }
 }
 
+/** The tab list in a picture of a theme: made-up pages, the theme's own buttons. */
+@Composable
+internal fun BoxScope.TabsPicture(ui: UiState, look: ThemeSpec) {
+    val p = LocalPalette.current
+    val t = look.tabs
+    val names = listOf("News", "Weather", "Recipes", "Music", "Maps", "Travel")
+    val columns = if (t.style == TabsStyle.GRID) t.columns else 1
+    val gap = if (look.surface.shade == Shade.HARD) 16.dp else 12.dp
+    Column(Modifier.matchParentSize().background(p.bg)) {
+        Column(
+            Modifier.weight(1f).fillMaxWidth().clipToBounds().wrapContentHeight(if (t.fromBottom) Alignment.Bottom else Alignment.Top, unbounded = true).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (t.style == TabsStyle.STACK) (-18).dp else gap),
+        ) {
+            names.take(if (columns == 1) 4 else columns * 2).chunked(columns).forEachIndexed { r, row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    row.forEachIndexed { i, n ->
+                        val on = r == 0 && i == 0
+                        val back = if (t.style == TabsStyle.STACK) Color.hsl((r * 95 + 12) % 360f, 0.5f, 0.46f) else if (on) p.accent else p.card
+                        val ink = if (on || t.style == TabsStyle.STACK) inkOn(back) else p.text
+                        Column(
+                            Modifier.weight(1f).height(if (t.style == TabsStyle.GRID) (if (columns == 3) 110.dp else 130.dp) else 76.dp)
+                                .surface(look.surface.copy(border = maxOf(look.surface.border, if (t.style == TabsStyle.GRID) 1 else 0)), look.surface.corner.dp, back, p.line),
+                        ) {
+                            if (t.style == TabsStyle.GRID) Box(Modifier.weight(1f).fillMaxWidth().padding(2.dp).clip(RoundedCornerShape((look.surface.corner - 2).coerceAtLeast(0).dp)).background(p.bg))
+                            Text(n, color = ink, fontSize = if (t.style == TabsStyle.GRID) 14.sp else 18.sp, fontWeight = if (t.style == TabsStyle.GRID) null else FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(horizontal = 16.dp, vertical = if (t.style == TabsStyle.GRID) 8.dp else 16.dp))
+                        }
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+        val bar = t.buttons.filter { it in TabButtons }
+        if (bar.isEmpty()) Foot(ui, look, emptyList(), p.accent, false) else Buttons(ui, look, bar, p.accent, false) { }
+    }
+}
+
 /** Close all and New tab, in the theme's shapes. */
 @Composable
 private fun Foot(ui: UiState, look: ThemeSpec, list: List<Tab>, accent: Color, privateMode: Boolean) {
@@ -298,26 +336,31 @@ private fun Buttons(ui: UiState, look: ThemeSpec, bar: List<BarItem>, accent: Co
             }
         }
         Row(
-            Modifier.weight(1f).height(s.height.dp).surface(look.surface, s.corner.dp, p.bar, p.line).padding(horizontal = 6.dp),
+            Modifier.weight(1f).height(s.height.dp).surface(look.surface, s.corner.dp, p.bar, p.line).padding(horizontal = ((s.height - KEY) / 2).dp),
+            // The first and last as far from the ends as from the top: a lit one sits evenly in its corner.
+            horizontalArrangement = if (bar.size > 2) Arrangement.SpaceBetween else Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            (if (apart) bar.drop(1) else bar).forEach { TabsButton(it, ui, look, accent, privateMode, onPrivate) }
+            (if (apart) bar.drop(1) else bar).forEach { TabsButton(it, ui, look, (s.corner - (s.height - KEY) / 2).coerceIn(0, KEY / 2), accent, privateMode, onPrivate) }
         }
     }
 }
 
+/** How big a button under the tab list is, in dp. */
+private const val KEY = 44
+
 @Composable
-private fun RowScope.TabsButton(item: BarItem, ui: UiState, look: ThemeSpec, accent: Color, privateMode: Boolean, onPrivate: (Boolean) -> Unit) {
+private fun TabsButton(item: BarItem, ui: UiState, look: ThemeSpec, corner: Int, accent: Color, privateMode: Boolean, onPrivate: (Boolean) -> Unit) {
     val p = LocalPalette.current
     var menu by remember { mutableStateOf(false) }
     // Which list you're looking at is lit.
     val lit = (item == BarItem.TABS && !privateMode) || (item == BarItem.PRIVATE && privateMode)
     val ink = if (lit) inkOn(accent) else p.text
-    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+    Box(contentAlignment = Alignment.Center) {
         Box(
             Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape((look.surface.corner - 9).coerceAtLeast(0).dp))
+                .size(KEY.dp)
+                .clip(RoundedCornerShape(corner.dp))
                 .background(if (lit) accent else Color.Transparent)
                 .clickable {
                     when (item) {
@@ -341,7 +384,7 @@ private fun RowScope.TabsButton(item: BarItem, ui: UiState, look: ThemeSpec, acc
             }
         }
         if (item == BarItem.MENU) {
-            DropdownMenu(menu, { menu = false }, containerColor = p.card) {
+            DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(look.surface.corner.coerceAtMost(24).dp), containerColor = p.card) {
                 DropdownMenuItem(
                     text = { Text(if (privateMode) "Close all private tabs" else "Close all tabs", color = p.text, fontSize = 16.sp) },
                     onClick = {

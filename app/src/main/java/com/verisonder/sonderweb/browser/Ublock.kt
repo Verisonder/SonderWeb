@@ -13,6 +13,13 @@ import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 import com.verisonder.sonderweb.core.UrlText
+import org.json.JSONObject
+import com.verisonder.sonderweb.data.AppTheme
+import com.verisonder.sonderweb.core.searchColors
+import com.verisonder.sonderweb.core.ThemePart
+import com.verisonder.sonderweb.core.ThemeSpec
+import com.verisonder.sonderweb.core.Shade
+import com.verisonder.sonderweb.core.SearchColors
 
 /**
  * uBlock Origin, shipped inside the app as a built-in extension (unpacked into
@@ -285,14 +292,14 @@ object Extensions {
                 closePopup()
                 return null
             }
-            return openPopupSession()
+            return openPopupSession(extension)
         }
 
         override fun onOpenPopup(extension: WebExtension, action: WebExtension.Action): GeckoResult<GeckoSession>? =
-            openPopupSession()
+            openPopupSession(extension)
     }
 
-    private fun openPopupSession(): GeckoResult<GeckoSession> {
+    private fun openPopupSession(ext: WebExtension): GeckoResult<GeckoSession> {
         popup?.let { if (it.isOpen) it.close() }
         val s = GeckoSession()
         popupHeight = 0
@@ -304,7 +311,7 @@ object Extensions {
             }
         })
         // Its dialogs and dropdowns show like a page's, and links it opens go to a new tab.
-        Browser.current?.let { s.setPromptDelegate(Prompts.delegate(it)) }
+        Browser.current?.let { s.setPromptDelegate(Prompts.delegate(it, look = if (ext.id == Ublock.ID) ({ Look.forPanel() }) else null)) }
         s.setNavigationDelegate(object : GeckoSession.NavigationDelegate {
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
                 Browser.main.post { closePopup() }
@@ -432,12 +439,63 @@ object Look {
     const val ID = "look@sonderweb"
     private const val LOCATION = "resource://android/assets/extensions/style/"
     private var extension: WebExtension? = null
+    private var port: WebExtension.Port? = null
+
+    // The theme's look is sent when it connects, and whenever it changes.
+    private fun hook(ext: WebExtension) {
+        ext.setMessageDelegate(
+            object : WebExtension.MessageDelegate {
+                override fun onConnect(p: WebExtension.Port) {
+                    port = p
+                    p.setDelegate(
+                        object : WebExtension.PortDelegate {
+                            override fun onDisconnect(p: WebExtension.Port) {
+                                if (port === p) port = null
+                            }
+                        },
+                    )
+                    dress()
+                }
+            },
+            "look",
+        )
+    }
+
+    /** The search page in the theme's colours, or in SonderWeb's own without one. */
+    fun dress() {
+        val p = port ?: return
+        val look: Any = AppTheme.of(ThemePart.SEARCH)?.let { describe(it) } ?: JSONObject.NULL
+        runCatching { p.postMessage(JSONObject().put("look", look)) }
+    }
+
+    /** The colours for uBlock Origin's panel; empty: SonderWeb's own, also over private tabs. */
+    fun forPanel(): String {
+        if (Browser.current?.isPrivate == true) return ""
+        return AppTheme.of(ThemePart.COLORS)?.let { describe(it) }?.toString().orEmpty()
+    }
+
+    private fun describe(t: ThemeSpec) = JSONObject()
+        .put("light", colors(t.searchColors(false)))
+        .put("dark", colors(t.searchColors(true)))
+        .put("corner", t.surface.corner)
+        .put("border", t.surface.border)
+        .put("hard", t.surface.shade == Shade.HARD)
+        .put("results", t.search.results.name.lowercase())
+        .put("font", t.font.name.lowercase())
+
+    private fun colors(c: SearchColors): JSONObject {
+        fun hex(v: Int) = "#%06X".format(v and 0xFFFFFF)
+        return JSONObject().put("dark", c.dark).put("bg", hex(c.bg)).put("card", hex(c.card)).put("field", hex(c.field))
+            .put("line", hex(c.line)).put("text", hex(c.text)).put("mute", hex(c.mute)).put("accent", hex(c.accent))
+            .put("title", hex(c.title)).put("visited", hex(c.visited))
+    }
 
     fun install(runtime: GeckoRuntime) {
         runtime.webExtensionController.ensureBuiltIn(LOCATION, ID).accept({ ext ->
             Browser.main.post {
                 extension = ext ?: return@post
                 runtime.webExtensionController.setAllowedInPrivateBrowsing(ext, true)
+                hook(ext)
                 apply(Browser.prefs.cleanDdg)
             }
         }, { _ -> })
@@ -448,7 +506,15 @@ object Look {
         val c = Browser.runtime.webExtensionController
         val enabled = ext.metaData.enabled
         if (on && !enabled) {
-            c.enable(ext, WebExtensionController.EnableSource.USER).accept({ e -> if (e != null) extension = e }, { _ -> })
+            c.enable(ext, WebExtensionController.EnableSource.USER).accept({ e ->
+                Browser.main.post {
+                    if (e != null) {
+                        extension = e
+                        // A re-enabled extension is a new object: its message delegate is set again.
+                        hook(e)
+                    }
+                }
+            }, { _ -> })
         } else if (!on && enabled) {
             c.disable(ext, WebExtensionController.EnableSource.USER).accept({ e -> if (e != null) extension = e }, { _ -> })
         }

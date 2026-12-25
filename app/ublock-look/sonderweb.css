@@ -1,6 +1,14 @@
 /* SonderWeb look for uBlock Origin's panel: the app's colours, Inter, rounded cards. */
 @font-face { font-family: "Inter"; src: url("fonts/inter_regular.ttf"); font-weight: 400; }
 @font-face { font-family: "Inter"; src: url("fonts/inter_semibold.ttf"); font-weight: 600; }
+@font-face { font-family: "SonderWeb manrope"; src: url("fonts/theme_manrope_regular.ttf"); font-weight: 400; }
+@font-face { font-family: "SonderWeb manrope"; src: url("fonts/theme_manrope_bold.ttf"); font-weight: 600; }
+@font-face { font-family: "SonderWeb bricolage"; src: url("fonts/theme_bricolage_regular.ttf"); font-weight: 400; }
+@font-face { font-family: "SonderWeb bricolage"; src: url("fonts/theme_bricolage_bold.ttf"); font-weight: 600; }
+@font-face { font-family: "SonderWeb pixel"; src: url("fonts/theme_pixelify_regular.ttf"); font-weight: 400; }
+@font-face { font-family: "SonderWeb pixel"; src: url("fonts/theme_pixelify_bold.ttf"); font-weight: 600; }
+@font-face { font-family: "SonderWeb dots"; src: url("fonts/theme_grotesk_regular.ttf"); font-weight: 400; }
+@font-face { font-family: "SonderWeb dots"; src: url("fonts/theme_grotesk_medium.ttf"); font-weight: 600; }
 
 :root {
     --sw-bg: #ffffff;
@@ -11,6 +19,13 @@
     --sw-accent: #1a73e8;
     --sw-accent-soft: rgb(26 115 232 / 12%);
     --sw-off: #9aa0a6;
+    /* A theme can change these (sonderweb.js). */
+    --sw-font: "Inter";
+    --sw-corner: 16px;
+    --sw-line: transparent;
+    --sw-border: 0px;
+    --sw-shadow: none;
+    --sw-disc: 50%;
 }
 :root.dark {
     --sw-bg: #202124;
@@ -26,7 +41,7 @@
 :root, :root body {
     background: var(--sw-bg);
     color: var(--sw-text);
-    font-family: "Inter", system-ui, sans-serif;
+    font-family: var(--sw-font), system-ui, sans-serif;
     -webkit-tap-highlight-color: transparent;
 }
 :root body {
@@ -53,7 +68,7 @@ hr { display: none; }
     margin: 16px auto 18px;
     width: 104px;
     height: 104px;
-    border-radius: 50%;
+    border-radius: var(--sw-disc);
     background: var(--sw-accent-soft);
     font-size: 56px;
     fill: var(--sw-accent);
@@ -77,7 +92,7 @@ body.off #switch {
 /* Counts: one rounded card. */
 :root.portrait #basicStats {
     background: var(--sw-card);
-    border-radius: 18px;
+    border-radius: calc(var(--sw-corner) + 2px);
     margin: 0 16px 12px;
     padding: 14px 18px 2px;
     row-gap: 0;
@@ -96,7 +111,7 @@ body.off #switch {
 .toolRibbon .tool {
     align-items: center;
     background: var(--sw-card);
-    border-radius: 16px;
+    border-radius: var(--sw-corner);
     box-sizing: border-box;
     color: var(--sw-text);
     fill: var(--sw-text);
@@ -109,7 +124,7 @@ body.off #switch {
 .toolRibbon .tool:active { background: var(--sw-card-press); }
 .toolRibbon .tool .caption {
     color: var(--sw-mute);
-    font: 11.5px/14px "Inter", system-ui, sans-serif;
+    font: 11.5px/14px var(--sw-font), system-ui, sans-serif;
     margin-top: 8px;
 }
 #extraTools .tool.on { background: var(--sw-accent-soft); }
@@ -123,7 +138,7 @@ body.off #switch {
 :root.mobile #moreOrLess > span {
     background: var(--sw-card);
     border: 0;
-    border-radius: 14px;
+    border-radius: calc(var(--sw-corner) - 2px);
     color: var(--sw-mute);
     font-size: 13.5px;
     padding: 10px 14px;
@@ -134,4 +149,14 @@ body.off #switch {
 #unprocessedRequestWarning { border-radius: 12px; margin: 0 16px 12px; }
 
 /* The per-site rules list (shown with "More"). */
-#firewall { margin: 12px 16px 0; border-radius: 16px; overflow: hidden; }
+#firewall { margin: 12px 16px 0; border-radius: var(--sw-corner); overflow: hidden; }
+
+/* A theme's lines and shadows. */
+:root.sw-themed .toolRibbon .tool,
+:root.sw-themed.portrait #basicStats,
+:root.sw-themed #moreOrLess > span,
+:root.sw-themed.mobile #moreOrLess > span {
+    border: var(--sw-border) solid var(--sw-line);
+    box-shadow: var(--sw-shadow);
+}
+:root.sw-themed .toolRibbon, :root.sw-themed #moreOrLess { margin-bottom: 14px; }

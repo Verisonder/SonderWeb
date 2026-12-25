@@ -691,6 +691,8 @@ internal fun MenuPopup(
     top: Boolean,
     onDismiss: () -> Unit,
     corner: androidx.compose.ui.unit.Dp = 26.dp,
+    /** A theme's surface: its line and shadow (null: the usual soft one). */
+    surface: com.verisonder.sonderweb.core.SurfaceSpec? = null,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     val state = remember { androidx.compose.animation.core.MutableTransitionState(false) }
@@ -747,9 +749,10 @@ internal fun MenuPopup(
                     Modifier
                         .width(290.dp)
                         .heightIn(max = maxH)
-                        .shadow(12.dp, shape)
-                        .clip(shape)
-                        .background(p.card)
+                        .then(
+                            if (surface != null) Modifier.surface(surface.copy(fill = com.verisonder.sonderweb.core.Fill.SOLID), corner, p.card, p.line)
+                            else Modifier.shadow(12.dp, shape).clip(shape).background(p.card),
+                        )
                         .verticalScroll(androidx.compose.foundation.rememberScrollState())
                         .padding(vertical = 8.dp),
                     content = content,

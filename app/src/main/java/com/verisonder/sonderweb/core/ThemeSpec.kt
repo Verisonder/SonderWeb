@@ -26,6 +26,7 @@ data class ThemeSpec(
     val tabs: TabsSpec = TabsSpec(),
     val start: StartSpec = StartSpec(),
     val settings: SettingsSpec = SettingsSpec(),
+    val search: SearchSpec = SearchSpec(),
     val behavior: BehaviorSpec = BehaviorSpec(),
     /** Its colours the other way round: light for a dark theme, dark for a light one (see [shown]). */
     val other: OtherColors? = null,
@@ -51,7 +52,7 @@ data class ThemeSpec(
 
 /** What can be taken from a theme on its own. A bar, menu, tab list and start page each bring their
  *  own shapes and icons. */
-enum class ThemePart { COLORS, FONT, BAR, MENU, TABS, START, SETTINGS, BEHAVIOR, WIDGET }
+enum class ThemePart { COLORS, FONT, BAR, MENU, TABS, START, SETTINGS, BEHAVIOR, WIDGET, SEARCH }
 
 /** Long presses and swipes the theme is made for; false leaves yours as they are. */
 data class BehaviorSpec(
@@ -154,8 +155,42 @@ enum class StartBlock { CLOCK, DATE, SITES, SEARCH, RECENT }
 /** WIDE: as wide as the screen, its colon in the accent colour. */
 enum class ClockStyle { LINE, STACKED, WINDOW, WIDE }
 enum class SitesStyle { TILES, WORDS }
-/** PICTURE: the one in [StartSpec.picture]. */
-enum class StartArt { NONE, WAVES, CHECKS, DISC, DOTS, PICTURE }
+/** PICTURE: the one in [StartSpec.picture]. SHAPES: the ones in [StartSpec.shapes]. */
+enum class StartArt { NONE, WAVES, CHECKS, DISC, DOTS, PICTURE, SHAPES }
+
+/** The icons of your sites. OWN: as each site has them. MONO: one colour, the text's, on the
+ *  field's. TINTED: in the accent. PIXEL: as big square pixels. */
+enum class SiteLook { OWN, MONO, TINTED, PIXEL }
+
+/** A colour of the theme, by name: it follows from light to dark. */
+enum class ThemeRole { PAGE, BAR, FIELD, CARD, LINE, TEXT, MUTE, ACCENT }
+
+/**
+ * A shape drawn behind the start page: the d of an SVG path (see [SvgPath]) on a screen of
+ * [SvgPath.WIDE] by [SvgPath.HIGH]. Only lines and curves: an SVG file, with all that can be in
+ * one, is never read.
+ */
+data class ShapeSpec(
+    val path: String,
+    val role: ThemeRole = ThemeRole.LINE,
+    /** Instead of [role], one colour for light and dark (0: none). */
+    val color: Int = 0,
+    /** In percent. */
+    val alpha: Int = 100,
+    /** Only its outline, this wide in dp (0: filled). */
+    val stroke: Int = 0,
+)
+
+/** Results on the search page. CARDS: each in a filled box. OUTLINES: in a drawn one. LINES: no
+ *  boxes, only a thin line between them. */
+enum class ResultStyle { CARDS, OUTLINES, LINES }
+
+/** The search page (DuckDuckGo with SonderWeb's own look), in the theme's colours. */
+data class SearchSpec(
+    val results: ResultStyle = ResultStyle.CARDS,
+    /** The names of the results in the accent colour, or as the rest of the text. */
+    val accentTitles: Boolean = true,
+)
 
 data class StartSpec(
     val blocks: List<StartBlock> = listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SEARCH, StartBlock.SITES),
@@ -167,6 +202,8 @@ data class StartSpec(
     val picture: String = "",
     /** Your sites at the bottom, near the thumb, instead of under the clock. */
     val sitesLow: Boolean = false,
+    val icons: SiteLook = SiteLook.OWN,
+    val shapes: List<ShapeSpec> = emptyList(),
 )
 
 /** LIST: rows in cards, as the app has them. TILES: a square for each page. WORDS: their names, big. */
@@ -236,6 +273,18 @@ private fun ThemeColors.safe(): ThemeColors {
     )
 }
 
+/** Buttons there's room for beside the address, and on a strip without it. */
+const val BESIDE_ADDRESS = 4
+const val MOST_BUTTONS = 7
+const val MOST_SHAPES = 24
+
+/** What stays first when there are too many. */
+private val NEEDED = listOf(BarItem.ADDRESS, BarItem.MENU, BarItem.TABS)
+
+/** "SondeR" is for our own themes only, however it's spelled. */
+private fun claimsToBeOurs(author: String): Boolean =
+    author.lowercase().filter { it.isLetterOrDigit() }.let { it.startsWith("sonder") || it.startsWith("verisonder") }
+
 /** The theme with everything that could mislead, lock you out or break the screen put right. */
 fun ThemeSpec.safe(): ThemeSpec {
     // One strip to an edge, each button once in a strip, the address and the menu once in all.
@@ -284,6 +333,20 @@ fun ThemeSpec.safe(): ThemeSpec {
     if (!has(BarItem.ADDRESS)) add(BarItem.ADDRESS, first = true)
     if (!has(BarItem.TABS)) add(BarItem.TABS, first = false)
     if (!has(BarItem.MENU)) add(BarItem.MENU, first = false)
+    // Beside too many buttons nothing would be left of the address.
+    for (i in fixedStrips.indices) {
+        val s = fixedStrips[i]
+        val items = s.pieces.flatten()
+        val most = if (BarItem.ADDRESS in items) BESIDE_ADDRESS + 1 else MOST_BUTTONS
+        if (items.size <= most) continue
+        val stay = items.sortedBy { item -> NEEDED.indexOf(item).let { if (it < 0) NEEDED.size else it } }.take(most)
+        fixedStrips[i] = s.copy(pieces = s.pieces.map { p -> p.filter { it in stay } }.filter { it.isNotEmpty() })
+    }
+
+    val shapes = start.shapes.take(MOST_SHAPES).mapNotNull { s ->
+        val path = SvgPath.clean(s.path) ?: return@mapNotNull null
+        s.copy(path = path, color = if (s.color == 0) 0 else solid(s.color), alpha = s.alpha.coerceIn(0, 100), stroke = s.stroke.coerceIn(0, 40))
+    }
 
     val tiles = menu.tiles.distinct()
     val rows = menu.rows.distinct().filter { it !in tiles }
@@ -296,7 +359,7 @@ fun ThemeSpec.safe(): ThemeSpec {
     return copy(
         id = id.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '-' }.take(40).ifEmpty { "theme" },
         name = plain(name, 32).ifEmpty { "Theme" },
-        author = plain(author, 32),
+        author = plain(author, 32).takeUnless { claimsToBeOurs(it) && (SonderThemes.all + SonderThemes.Plain).none { t -> t.id == id } }.orEmpty(),
         credit = plain(credit, 60),
         link = plain(link, 300).takeIf { it.startsWith("https://") && ' ' !in it }.orEmpty(),
         about = plain(about, 300),
@@ -314,8 +377,9 @@ fun ThemeSpec.safe(): ThemeSpec {
         fontFile = fontFile.takeIf { font == ThemeFont.OWN && isThemeFile(it) }.orEmpty(),
         start = start.copy(
             blocks = start.blocks.distinct(),
-            art = if (start.art == StartArt.PICTURE && !isThemeFile(start.picture)) StartArt.NONE else start.art,
+            art = if (start.art == StartArt.PICTURE && !isThemeFile(start.picture) || start.art == StartArt.SHAPES && shapes.isEmpty()) StartArt.NONE else start.art,
             picture = start.picture.takeIf { isThemeFile(it) }.orEmpty(),
+            shapes = shapes,
         ),
         settings = settings.copy(columns = settings.columns.coerceIn(2, 4)),
     )

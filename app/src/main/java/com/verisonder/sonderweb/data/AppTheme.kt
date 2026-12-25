@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.verisonder.sonderweb.browser.Browser
+import com.verisonder.sonderweb.browser.Look
 import com.verisonder.sonderweb.core.SonderThemes
 import com.verisonder.sonderweb.core.ThemeFont
 import com.verisonder.sonderweb.core.ThemePart
@@ -81,7 +82,8 @@ object AppTheme {
     /** Uses exactly [next] from now on. */
     fun use(next: Map<ThemePart, ThemeSpec>) {
         val widget = parts[ThemePart.WIDGET]
-        parts = next.mapValues { it.value.safe() }
+        // (One that only says it's ours becomes the real one.)
+        parts = next.mapValues { SonderThemes.latest(it.value.safe()) }
         Browser.prefs.look = write(parts)
         dress()
         behave()
@@ -95,6 +97,7 @@ object AppTheme {
         val file = parts[ThemePart.FONT]?.fontFile.orEmpty()
         val font = parts[ThemePart.FONT]?.font ?: if (Browser.prefs.phoneFont) ThemeFont.PHONE else ThemeFont.INTER
         dressed = parts.mapValues { it.value.shown(dark).copy(font = font, fontFile = file) }
+        Look.dress()
     }
 
     /**
@@ -129,7 +132,7 @@ object AppTheme {
         val themes = parts.values.distinct()
         val which = JSONObject()
         parts.forEach { (part, t) -> which.put(part.name, themes.indexOf(t)) }
-        return JSONObject().put("themes", JSONArray().also { a -> themes.forEach { a.put(ThemeFile.json(it)) } }).put("parts", which).toString()
+        return JSONObject().put("version", 2).put("themes", JSONArray().also { a -> themes.forEach { a.put(ThemeFile.json(it)) } }).put("parts", which).toString()
     }
 
     private fun read(text: String): Map<ThemePart, ThemeSpec> {
@@ -141,11 +144,14 @@ object AppTheme {
             val t = ThemeFile.read(text)?.let { SonderThemes.latest(it) } ?: return emptyMap()
             return ThemePart.entries.filter { it != ThemePart.BEHAVIOR && it != ThemePart.WIDGET }.associateWith { t }
         }
+        // Saved before themes had a search page: it goes with the colours.
+        val old = o.optInt("version") < 2
         val themes = (0 until list.length()).map { i -> ThemeFile.read(list.getJSONObject(i).toString())?.let { SonderThemes.latest(it) } }
         val which = o.getJSONObject("parts")
         return ThemePart.entries.mapNotNull { part ->
-            if (!which.has(part.name)) return@mapNotNull null
-            themes.getOrNull(which.getInt(part.name))?.let { part to it }
+            val from = if (part == ThemePart.SEARCH && old) ThemePart.COLORS else part
+            if (!which.has(from.name)) return@mapNotNull null
+            themes.getOrNull(which.getInt(from.name))?.let { part to it }
         }.toMap()
     }
 }

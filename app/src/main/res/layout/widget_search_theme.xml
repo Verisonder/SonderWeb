@@ -162,7 +162,7 @@
                         android:layout_width="24dp"
                         android:layout_height="24dp"
                         android:layout_marginEnd="12dp"
-                        android:layout_marginBottom="4dp">
+                        android:layout_marginBottom="2dp">
 
                         <ImageView
                             android:id="@+id/widget_logo_disc"
@@ -232,7 +232,7 @@
                         android:id="@+id/wt_label"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="4dp"
+                        android:layout_marginBottom="2dp"
                         android:layout_weight="1"
                         android:contentDescription="@string/widget_search"
                         android:scaleType="fitStart" />

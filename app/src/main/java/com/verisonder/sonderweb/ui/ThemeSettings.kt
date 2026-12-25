@@ -106,7 +106,10 @@ private val ThemeSpec.hard get() = surface.shade == Shade.HARD
 /** The theme's drawing behind Settings (waves only go behind the title, see [ThemeSettingsTitle]). */
 @Composable
 internal fun ThemeSettingsArt(look: ThemeSpec) {
-    if (look.start.art != StartArt.WAVES) ThemeArt(look, Modifier.fillMaxSize(), sun = false)
+    val art = look.start.art
+    // Dots and your own shapes stay out: small text over them is hard to read.
+    if (art == StartArt.WAVES || art == StartArt.DOTS || art == StartArt.SHAPES) return
+    ThemeArt(look, Modifier.fillMaxSize(), sun = false)
 }
 
 /** A button of Settings' own bars, in the theme's icons. */

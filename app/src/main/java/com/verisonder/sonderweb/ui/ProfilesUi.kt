@@ -17,8 +17,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -56,31 +55,46 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.verisonder.sonderweb.browser.Browser
 import com.verisonder.sonderweb.browser.Tab
+import com.verisonder.sonderweb.core.BarItem
+import com.verisonder.sonderweb.core.Edge
+import com.verisonder.sonderweb.core.Fill
+import com.verisonder.sonderweb.core.ThemePart
+import com.verisonder.sonderweb.core.ThemeSpec
+import com.verisonder.sonderweb.data.AppTheme
 import com.verisonder.sonderweb.data.Profile
 import com.verisonder.sonderweb.data.Profiles
 
 /** A profile's picture, or its first letter on its colour. */
 @Composable
-fun ProfileAvatar(profile: Profile, size: Dp, modifier: Modifier = Modifier) {
+fun ProfileAvatar(profile: Profile, size: Dp, modifier: Modifier = Modifier, shape: Shape = CircleShape) {
     val version = Profiles.pictures
     val pic = remember(profile.id, version) { Profiles.picture(profile.id)?.asImageBitmap() }
     Box(
         modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(shape)
             .background(Color(profile.color)),
         contentAlignment = Alignment.Center,
     ) {
@@ -99,13 +113,13 @@ fun ProfileAvatar(profile: Profile, size: Dp, modifier: Modifier = Modifier) {
 
 /** In private tabs, in place of the profile's picture: a hat and glasses on the private purple. */
 @Composable
-fun PrivateAvatar(size: Dp, modifier: Modifier = Modifier) {
+fun PrivateAvatar(size: Dp, modifier: Modifier = Modifier, shape: Shape = CircleShape) {
     val p = LocalPalette.current
     val ink = Color(0xFF1B1530)
     Box(
         modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(shape)
             .background(p.privateAccent),
         contentAlignment = Alignment.Center,
     ) {
@@ -236,9 +250,10 @@ fun StartProfileButton(ui: UiState, modifier: Modifier) {
     }
 }
 
-/** The profile list that pops out of the profile button: pick one, add one, or manage them. */
+/** The profile list that pops out of the profile button: pick one, add one, or manage them.
+ *  [bar]: the theme the bar is from; the list then opens at the button it came from. */
 @Composable
-fun ProfileSwitcher(ui: UiState, top: Boolean) {
+fun ProfileSwitcher(ui: UiState, top: Boolean, bar: ThemeSpec? = null) {
     val p = LocalPalette.current
     val state = remember { MutableTransitionState(false) }
     state.targetState = ui.profiles
@@ -256,80 +271,50 @@ fun ProfileSwitcher(ui: UiState, top: Boolean) {
                         .clickable(interactionSource = null, indication = null) { ui.profiles = false },
                 )
             }
-            AnimatedVisibility(
-                state,
-                modifier = Modifier
-                    .align(if (top) Alignment.TopStart else Alignment.BottomStart)
-                    .then(if (top) Modifier.statusBarsPadding() else Modifier.navigationBarsPadding())
-                    .padding(start = 0.dp, top = if (top) 56.dp else 0.dp, bottom = if (top) 0.dp else 56.dp),
-                enter = fadeIn(tween(160)) + scaleIn(spring(dampingRatio = 0.8f, stiffness = 600f), initialScale = 0.85f, transformOrigin = origin),
-                exit = fadeOut(tween(120)) + scaleOut(tween(140), targetScale = 0.9f, transformOrigin = origin),
-            ) {
-                // The margin sits inside the animated layer so the shadow is never cut off.
-                val shape = RoundedCornerShape(22.dp)
-                Column(
-                    Modifier
-                        .padding(16.dp)
-                        .width(264.dp)
-                        .shadow(16.dp, shape)
-                        .clip(shape)
-                        .background(p.card)
-                        .padding(vertical = 8.dp),
+            val from = remember(state.targetState, bar) { bar?.let { b -> spotOf(ui, b) } }
+            if (bar != null && from != null) {
+                val gap = with(LocalDensity.current) { 10.dp.roundToPx() }
+                val dock = bar.strips.any { (it.edge == Edge.LEFT || it.edge == Edge.RIGHT) && it.pieces.any { p -> from.second in p } }
+                var whole by remember { mutableStateOf(IntSize(1, 1)) }
+                val at = from.first
+                AnimatedVisibility(
+                    state,
+                    modifier = Modifier.fillMaxSize().onSizeChanged { whole = it },
+                    enter = fadeIn(tween(160)) + scaleIn(spring(dampingRatio = 0.8f, stiffness = 600f), initialScale = 0.85f, transformOrigin = TransformOrigin(at.center.x / whole.width, at.center.y / whole.height)),
+                    exit = fadeOut(tween(120)) + scaleOut(tween(140), targetScale = 0.9f, transformOrigin = TransformOrigin(at.center.x / whole.width, at.center.y / whole.height)),
                 ) {
-                    Profiles.list.forEach { pr ->
-                        val mine = pr.id == Profiles.current
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    ui.profiles = false
-                                    Browser.switchProfile(pr.id)
-                                }
-                                .heightIn(min = 52.dp)
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ProfileAvatar(pr, 32.dp)
-                            Spacer(Modifier.width(14.dp))
-                            Text(
-                                pr.name,
-                                color = p.text,
-                                fontSize = 16.sp,
-                                fontWeight = if (mine) FontWeight.Medium else FontWeight.Normal,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (mine) Icon(Icons.Outlined.Check, "In use", tint = p.accent, modifier = Modifier.size(20.dp))
-                        }
-                    }
-                    // Last in the list: a new private tab, under the hat and glasses.
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                ui.profiles = false
-                                Browser.newTab(null, isPrivate = true)
+                    Box(
+                        Modifier.fillMaxSize().layout { list, c ->
+                            val m = list.measure(c.copy(minWidth = 0, minHeight = 0))
+                            // The 16 dp around the list (room for its shadow) count as part of the gap.
+                            val margin = 16.dp.roundToPx()
+                            val right = at.center.x > c.maxWidth / 2f
+                            val low = at.center.y > c.maxHeight / 2f
+                            val x: Int
+                            val y: Int
+                            if (dock) {
+                                x = if (right) at.left.toInt() - gap - m.width + margin else at.right.toInt() + gap - margin
+                                y = at.bottom.toInt() - m.height + margin
+                            } else {
+                                x = if (right) at.right.toInt() - m.width + margin else at.left.toInt() - margin
+                                y = if (low) at.top.toInt() - gap - m.height + margin else at.bottom.toInt() + gap - margin
                             }
-                            .heightIn(min = 52.dp)
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PrivateAvatar(32.dp)
-                        Spacer(Modifier.width(14.dp))
-                        Text("Incognito", color = p.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                    }
-                    Box(Modifier.padding(vertical = 6.dp).fillMaxWidth().height(1.dp).background(p.line))
-                    SwitcherAction(Icons.Outlined.Add, "Add profile") {
-                        ui.profiles = false
-                        adding = true
-                    }
-                    SwitcherAction(Icons.Outlined.ManageAccounts, "Manage profiles") {
-                        ui.profiles = false
-                        ui.settingsPage = "Profiles"
-                        ui.panel = Panel.Settings
-                    }
+                            layout(c.maxWidth, c.maxHeight) {
+                                m.place(x.coerceIn(0, (c.maxWidth - m.width).coerceAtLeast(0)), y.coerceIn(0, (c.maxHeight - m.height).coerceAtLeast(0)))
+                            }
+                        },
+                    ) { SwitcherCard(ui) { adding = true } }
                 }
+            } else {
+                AnimatedVisibility(
+                    state,
+                    modifier = Modifier
+                        .align(if (top) Alignment.TopStart else Alignment.BottomStart)
+                        .then(if (top) Modifier.statusBarsPadding() else Modifier.navigationBarsPadding())
+                        .padding(start = 0.dp, top = if (top) 56.dp else 0.dp, bottom = if (top) 0.dp else 56.dp),
+                    enter = fadeIn(tween(160)) + scaleIn(spring(dampingRatio = 0.8f, stiffness = 600f), initialScale = 0.85f, transformOrigin = origin),
+                    exit = fadeOut(tween(120)) + scaleOut(tween(140), targetScale = 0.9f, transformOrigin = origin),
+                ) { SwitcherCard(ui) { adding = true } }
             }
         }
     }
@@ -341,8 +326,89 @@ fun ProfileSwitcher(ui: UiState, top: Boolean) {
     }
 }
 
+/** The button the list opens from: Home (your picture), or the menu when the theme has no Home. */
+private fun spotOf(ui: UiState, bar: ThemeSpec): Pair<Rect, BarItem>? {
+    val item = if (bar.strips.any { s -> s.pieces.any { BarItem.HOME in it } }) BarItem.HOME else BarItem.MENU
+    return ui.spots[item]?.takeIf { it.width > 0f }?.let { it to item }
+}
+
 @Composable
-private fun SwitcherAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+private fun SwitcherCard(ui: UiState, onAdd: () -> Unit) {
+    val p = LocalPalette.current
+    val look = if (Browser.current?.isPrivate == true) null else AppTheme.of(ThemePart.MENU)
+    val corner = look?.surface?.corner?.coerceAtMost(28) ?: 22
+    // Square themes have square pictures.
+    val face: Shape = if (corner < 8) RoundedCornerShape(corner.dp) else CircleShape
+    // The margin sits inside the animated layer so the shadow is never cut off.
+    val shape = RoundedCornerShape(corner.dp)
+    Column(
+        Modifier
+            .padding(16.dp)
+            .width(264.dp)
+            .then(
+                if (look != null) Modifier.surface(look.surface.copy(fill = Fill.SOLID), corner.dp, p.card, p.line)
+                else Modifier.shadow(16.dp, shape).clip(shape).background(p.card),
+            )
+            .padding(vertical = 8.dp),
+    ) {
+        Profiles.list.forEach { pr ->
+            val mine = pr.id == Profiles.current
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        ui.profiles = false
+                        Browser.switchProfile(pr.id)
+                    }
+                    .heightIn(min = 52.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ProfileAvatar(pr, 32.dp, shape = face)
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    pr.name,
+                    color = p.text,
+                    fontSize = 16.sp,
+                    fontWeight = if (mine) FontWeight.Medium else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (mine) Icon(Icons.Outlined.Check, "In use", tint = if (look != null) p.accentInk else p.accent, modifier = Modifier.size(20.dp))
+            }
+        }
+        // Last in the list: a new private tab, under the hat and glasses.
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable {
+                    ui.profiles = false
+                    Browser.newTab(null, isPrivate = true)
+                }
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PrivateAvatar(32.dp, shape = face)
+            Spacer(Modifier.width(14.dp))
+            Text("Incognito", color = p.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        }
+        Box(Modifier.padding(vertical = 6.dp).fillMaxWidth().height(1.dp).background(p.line))
+        SwitcherAction(if (look != null) stripIcon(BarItem.NEW_TAB, look.icons, stop = false) else rememberVectorPainter(Icons.Outlined.Add), "Add profile") {
+            ui.profiles = false
+            onAdd()
+        }
+        SwitcherAction(settingsIcon(Icons.Outlined.ManageAccounts, look?.icons), "Manage profiles") {
+            ui.profiles = false
+            ui.settingsPage = "Profiles"
+            ui.panel = Panel.Settings
+        }
+    }
+}
+
+@Composable
+private fun SwitcherAction(icon: Painter, label: String, onClick: () -> Unit) {
     val p = LocalPalette.current
     Row(
         Modifier

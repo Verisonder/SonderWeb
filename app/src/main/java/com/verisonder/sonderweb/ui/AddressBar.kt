@@ -404,7 +404,7 @@ internal fun Omnibox(
         Spacer(Modifier.width(10.dp))
         val host = UrlText.host(tab?.url)
         Text(
-            host.ifEmpty { "Search or type address" },
+            host.ifEmpty { "Search" },
             color = if (host.isEmpty()) p.faint else p.text,
             fontSize = 15.sp,
             fontFamily = font,

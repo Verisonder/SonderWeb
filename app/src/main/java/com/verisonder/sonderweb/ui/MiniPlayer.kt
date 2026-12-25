@@ -304,5 +304,5 @@ private fun MiniView(tab: Tab, main: GeckoView) {
             }
         }
     }
-    AndroidView({ view }, Modifier.fillMaxSize())
+    AndroidView({ view.loose() }, Modifier.fillMaxSize())
 }

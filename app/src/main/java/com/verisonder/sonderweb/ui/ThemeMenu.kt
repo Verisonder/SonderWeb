@@ -31,14 +31,34 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Collections
+import androidx.compose.material.icons.outlined.Computer
+import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.FindInPage
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
+import androidx.compose.material.icons.outlined.Print
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -79,7 +99,6 @@ import com.verisonder.sonderweb.core.Edge
 import com.verisonder.sonderweb.core.MenuItem
 import com.verisonder.sonderweb.core.MenuStyle
 import com.verisonder.sonderweb.core.Shade
-import com.verisonder.sonderweb.core.ThemeFont
 import com.verisonder.sonderweb.core.ThemeIcons
 import com.verisonder.sonderweb.core.ThemeSpec
 import com.verisonder.sonderweb.core.UrlText
@@ -110,7 +129,7 @@ internal fun ThemeMenu(ui: UiState, tab: Tab, look: ThemeSpec, bar: ThemeSpec?, 
         if (more) addAll(rest) else if (rest.isNotEmpty()) add(MenuOption("More", Icons.Outlined.MoreHoriz) { more = true })
     }
     when (look.menu.style) {
-        MenuStyle.CARD -> MenuPopup(expanded = ui.menu, top = top, onDismiss = close, corner = look.surface.corner.dp) {
+        MenuStyle.CARD -> MenuPopup(expanded = ui.menu, top = top, onDismiss = close, corner = look.surface.corner.dp, surface = look.surface) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
                 Tiles(tiles, look)
                 rows.forEach { MenuLine(it, look) }
@@ -223,7 +242,7 @@ private fun BoxScope.Sheet(
                             host,
                             color = p.mute,
                             fontSize = 15.sp,
-                            fontFamily = if (look.font == ThemeFont.PIXEL) InterFonts else null,
+                            fontFamily = addressFont(look),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -238,7 +257,7 @@ private fun BoxScope.Sheet(
     }
 }
 
-/** The whole screen: big buttons, and the rest as a list under them. */
+/** The whole screen: big buttons, and the rest as a list over them. */
 @Composable
 private fun BoxScope.Full(
     look: ThemeSpec,
@@ -255,9 +274,22 @@ private fun BoxScope.Full(
         enter = fadeIn(tween(140)) + slideInVertically(spring(dampingRatio = 0.9f, stiffness = 600f)) { it / 10 },
         exit = fadeOut(tween(140)) + slideOutVertically(tween(160)) { it / 12 },
     ) {
-        Box(Modifier.fillMaxSize().background(p.bg).clickable(interactionSource = null, indication = null) { }) {
-            ThemeArt(look, Modifier.fillMaxSize(), sun = false)
-            Column(Modifier.fillMaxSize().padding(top = insets.top + 16.dp)) {
+        val finger = rememberFinger(look)
+        Box(Modifier.fillMaxSize().background(p.bg).watched(finger).clickable(interactionSource = null, indication = null) { }) {
+            ThemeArt(look, Modifier.fillMaxSize(), sun = false, finger = finger)
+            Column(Modifier.fillMaxSize().padding(top = insets.top, bottom = insets.bottom + 12.dp)) {
+                // Everything near the thumb: the buttons at the bottom, its name and × under them.
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState(Int.MAX_VALUE))
+                        .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.Bottom,
+                ) {
+                    rows.forEach { MenuLine(it, look, card = true) }
+                    Tiles(tiles, look)
+                }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Menu", color = p.text, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Box(
@@ -269,15 +301,6 @@ private fun BoxScope.Full(
                     ) {
                         Icon(stripIcon(BarItem.RELOAD, look.icons, stop = true), "Close", tint = p.text, modifier = Modifier.size(24.dp))
                     }
-                }
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = insets.bottom + 20.dp),
-                ) {
-                    Tiles(tiles, look)
-                    rows.forEach { MenuLine(it, look, card = true) }
                 }
             }
         }
@@ -329,6 +352,78 @@ private fun BoxScope.Bubbles(look: ThemeSpec, bar: ThemeSpec?, state: MutableTra
     }
 }
 
+/** The menu open, in a picture of a theme. */
+@Composable
+internal fun BoxScope.MenuPicture(look: ThemeSpec) {
+    val p = LocalPalette.current
+    val tiles = look.menu.tiles.map { sampleOption(it) }
+    val hidden = MenuItem.entries.size > look.menu.tiles.size + look.menu.rows.size
+    val rows = look.menu.rows.map { sampleOption(it) } + if (hidden) listOf(MenuOption("More", Icons.Outlined.MoreHoriz) { }) else emptyList()
+    val low = look.mainStrip.edge != Edge.TOP || look.menu.style == MenuStyle.FULL || look.menu.style == MenuStyle.SHEET
+    val side = if (low) Alignment.Bottom else Alignment.Top
+    if (look.menu.style != MenuStyle.CARD) Box(Modifier.matchParentSize().background(if (look.menu.style == MenuStyle.SHEET) Color.Black.copy(alpha = 0.45f) else if (look.menu.style == MenuStyle.FULL) p.bg else p.bg.copy(alpha = 0.86f)))
+    if (look.menu.style == MenuStyle.FULL) ThemeArt(look, Modifier.matchParentSize(), sun = false)
+    // More than fits runs off the far end, not the near one.
+    Box(Modifier.matchParentSize().wrapContentHeight(side, unbounded = true)) {
+        when (look.menu.style) {
+            MenuStyle.CARD -> Column(
+                Modifier.align(Alignment.CenterEnd).padding(start = 20.dp, end = 20.dp, top = if (low) 20.dp else 84.dp, bottom = if (low) 84.dp else 20.dp).width(290.dp)
+                    .surface(look.surface.copy(fill = com.verisonder.sonderweb.core.Fill.SOLID), look.surface.corner.dp, p.card, p.line).padding(horizontal = 12.dp, vertical = 12.dp),
+            ) {
+                Tiles(tiles, look)
+                rows.forEach { MenuLine(it, look) }
+            }
+            MenuStyle.SHEET -> Column(
+                Modifier.fillMaxWidth().padding(10.dp).surface(look.surface.copy(fill = com.verisonder.sonderweb.core.Fill.SOLID), (look.surface.corner + 8).dp, p.card, p.line).padding(16.dp),
+            ) {
+                Tiles(tiles, look)
+                rows.forEach { MenuLine(it, look) }
+            }
+            MenuStyle.FULL -> Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                rows.forEach { MenuLine(it, look, card = true) }
+                Tiles(tiles, look)
+                Text("Menu", color = p.text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            }
+            MenuStyle.BUBBLES -> Column(Modifier.align(Alignment.CenterEnd).padding(end = 24.dp, bottom = 90.dp, top = 20.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                (tiles + rows).forEach { o ->
+                    Row(Modifier.height(52.dp).surface(look.surface, 26.dp, p.card, p.line).padding(start = 18.dp, end = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(menuIcon(o, look.icons), null, tint = p.text, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text(o.label, color = p.text, fontSize = 17.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** What an option is called and looks like, where there's no page for it. */
+internal fun sampleOption(id: MenuItem): MenuOption {
+    val (label, icon) = when (id) {
+        MenuItem.FIND -> "Find in page" to Icons.Outlined.FindInPage
+        MenuItem.SHARE -> "Share" to Icons.Outlined.Share
+        MenuItem.TRANSLATE -> "Translate page" to Icons.Outlined.Translate
+        MenuItem.PRINT -> "Print" to Icons.Outlined.Print
+        MenuItem.BOOKMARK -> "Add bookmark" to Icons.Outlined.BookmarkBorder
+        MenuItem.BOOKMARKS -> "Bookmarks" to Icons.Outlined.Collections
+        MenuItem.HISTORY -> "History" to Icons.Outlined.History
+        MenuItem.DOWNLOADS -> "Downloads" to Icons.Outlined.Download
+        MenuItem.DESKTOP -> "Desktop site" to Icons.Outlined.Computer
+        MenuItem.SHRED -> "Shred site data" to ShredIcon
+        MenuItem.EXTENSIONS -> "Extensions" to Icons.Outlined.Extension
+        MenuItem.START_PAGE -> "Pin to start page" to Icons.Outlined.PushPin
+        MenuItem.PASSWORD -> "Fill a password" to Icons.Outlined.VpnKey
+        MenuItem.SEND -> "Send to device" to Icons.Outlined.Devices
+        MenuItem.PIP -> "Picture-in-picture" to Icons.Outlined.PictureInPictureAlt
+        MenuItem.NEW_TAB -> "New tab" to Icons.Outlined.Add
+        MenuItem.NEW_PRIVATE -> "Private tab" to Icons.Outlined.VisibilityOff
+        MenuItem.FORWARD -> "Forward" to Icons.AutoMirrored.Outlined.ArrowForward
+        MenuItem.RELOAD -> "Reload" to Icons.Outlined.Refresh
+        MenuItem.SETTINGS -> "Settings" to Icons.Outlined.Settings
+    }
+    return MenuOption(label, icon, id = id) { }
+}
+
 /** The square buttons; the ones that are on are lit. */
 @Composable
 private fun Tiles(tiles: List<MenuOption>, look: ThemeSpec) {
@@ -352,15 +447,15 @@ private fun Tiles(tiles: List<MenuOption>, look: ThemeSpec) {
                                 .height(80.dp)
                                 .surface(look.surface.copy(shade = Shade.NONE), if (look.surface.corner >= 28) 40.dp else look.surface.corner.dp, if (o.on) p.accent else p.field, p.line)
                                 .clickable(onClick = o.onClick)
-                                .padding(start = 14.dp, end = 12.dp),
+                                .padding(start = 15.dp, end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
                                 Modifier.size(50.dp).clip(RoundedCornerShape(25.dp)).background(if (o.on) p.onAccent.copy(alpha = 0.18f) else p.bg),
                                 contentAlignment = Alignment.Center,
                             ) { Icon(menuIcon(o, look.icons), null, tint = ink, modifier = Modifier.size(24.dp)) }
-                            Spacer(Modifier.width(12.dp))
-                            Text(short(o), color = ink, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.width(10.dp))
+                            Text(short(o), color = ink, fontSize = if (short(o).length > 8) 14.sp else 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         return@forEach
                     }
@@ -416,22 +511,19 @@ private fun short(o: MenuOption): String = when (o.id) {
     MenuItem.FIND -> "Find"
     MenuItem.TRANSLATE -> "Translate"
     MenuItem.BOOKMARK -> "Bookmark"
-    MenuItem.BOOKMARKS -> "Saved"
-    MenuItem.DOWNLOADS -> "Files"
     MenuItem.DESKTOP -> "Desktop"
     MenuItem.SHRED -> "Shred"
-    MenuItem.EXTENSIONS -> "Add-ons"
     MenuItem.START_PAGE -> "Pin"
     MenuItem.PASSWORD -> "Password"
     MenuItem.SEND -> "Send"
     MenuItem.PIP -> "Video"
     MenuItem.NEW_TAB -> "New"
     MenuItem.NEW_PRIVATE -> "Private"
-    MenuItem.SHARE, MenuItem.PRINT, MenuItem.HISTORY, MenuItem.FORWARD, MenuItem.RELOAD, MenuItem.SETTINGS, null -> o.label
+    MenuItem.SHARE, MenuItem.PRINT, MenuItem.BOOKMARKS, MenuItem.DOWNLOADS, MenuItem.EXTENSIONS, MenuItem.HISTORY, MenuItem.FORWARD, MenuItem.RELOAD, MenuItem.SETTINGS, null -> o.label
 }
 
 @Composable
-private fun menuIcon(o: MenuOption, set: ThemeIcons): Painter {
+internal fun menuIcon(o: MenuOption, set: ThemeIcons): Painter {
     if (set != ThemeIcons.SONDER) {
         val id = drawnMenu(o, set)
         if (id != 0) return painterResource(id)

@@ -463,6 +463,9 @@ fun ContextSheet(req: ContextMenu.Request) {
 fun UblockSheet(session: GeckoSession) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
+    // The panel is drawn on the theme's page colour, and the sheet around it too.
+    val themed = Browser.current?.isPrivate != true && com.verisonder.sonderweb.data.AppTheme.of(com.verisonder.sonderweb.core.ThemePart.COLORS) != null
+    val back = if (themed) p.bg else p.bar
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val height = LocalConfiguration.current.screenHeightDp * 0.72f
     // Fits the panel when it says how tall it is (uBlock's does), up to most of the screen.
@@ -473,7 +476,7 @@ fun UblockSheet(session: GeckoSession) {
         label = "panel",
     )
     // The panel's own colour until it has drawn (no white flash while it opens).
-    val view = remember(session) { GeckoView(ctx).apply { coverUntilFirstPaint(p.bar.toArgb()) } }
+    val view = remember(session) { GeckoView(ctx).apply { coverUntilFirstPaint(back.toArgb()) } }
     DisposableEffect(session) {
         view.setSession(session)
         onDispose { view.releaseSession() }
@@ -491,7 +494,7 @@ fun UblockSheet(session: GeckoSession) {
         // The sheet itself doesn't follow the finger: swipes inside belong to the panel, so
         // a tall one (NopeCHA's) scrolls. The handle resizes it, and closes it with a swipe down.
         sheetGesturesEnabled = false,
-        containerColor = p.bar,
+        containerColor = back,
         dragHandle = {
             // The height the finger asks for, before it's held between the smallest and tallest.
             var wanted by remember { mutableStateOf(0f) }
@@ -524,13 +527,25 @@ fun UblockSheet(session: GeckoSession) {
             }
         },
     ) {
+        // No light band behind the gesture bar: the sheet's own colour runs to the edge.
+        val own = androidx.compose.ui.platform.LocalView.current
+        androidx.compose.runtime.SideEffect {
+            val window = generateSequence(own as? android.view.ViewParent) { it.parent }
+                .filterIsInstance<androidx.compose.ui.window.DialogWindowProvider>().firstOrNull()?.window
+            if (window != null) {
+                if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+                @Suppress("DEPRECATION")
+                window.navigationBarColor = android.graphics.Color.TRANSPARENT
+                androidx.core.view.WindowCompat.getInsetsController(window, own).isAppearanceLightNavigationBars = !p.dark
+            }
+        }
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(manual?.dp ?: fit)
                 .navigationBarsPadding(),
         ) {
-            AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth().fillMaxHeight())
+            AndroidView(factory = { view.loose() }, modifier = Modifier.fillMaxWidth().fillMaxHeight())
             // A cover in the sheet's colour until the panel has really drawn: it says so by
             // reporting its height (uBlock's does); others get a moment. No white flash.
             var shown by remember(session) { mutableStateOf(false) }
@@ -544,7 +559,7 @@ fun UblockSheet(session: GeckoSession) {
                 label = "panelCover",
             )
             if (cover > 0.01f) {
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = cover }.background(p.bar))
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = cover }.background(back))
             }
         }
     }

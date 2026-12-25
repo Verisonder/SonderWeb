@@ -34,7 +34,7 @@ object SonderThemes {
             rows = listOf(MenuItem.FIND, MenuItem.SHARE, MenuItem.PIP, MenuItem.PASSWORD, MenuItem.EXTENSIONS, MenuItem.SETTINGS),
         ),
         tabs = TabsSpec(TabsStyle.GRID, fromBottom = true, buttons = listOf(NEW_TAB, BarItem.HISTORY, BarItem.BOOKMARKS, BarItem.PRIVATE, TABS, MENU)),
-        start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES), art = StartArt.WAVES, artColor = rgb(0x58A08A), sitesLow = true),
+        start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES), art = StartArt.WAVES, artColor = rgb(0x58A08A), sitesLow = true, icons = SiteLook.TINTED),
         settings = SettingsSpec(SettingsStyle.TILES, columns = 2, low = true),
         behavior = BehaviorSpec(swipeUpTabs = true, holdToCopy = true),
         other = OtherColors(
@@ -53,6 +53,7 @@ object SonderThemes {
         about = "Thumbline with a glass bar in two pieces.",
         surface = SurfaceSpec(corner = 30, border = 1, shade = Shade.SOFT, fill = Fill.GLASS),
         icons = ThemeIcons.BOLD,
+        start = Thumbline.start.copy(icons = SiteLook.MONO),
         strips = listOf(StripSpec(Edge.BOTTOM, listOf(listOf(BACK, ADDRESS, NEW_TAB), listOf(TABS, MENU)), floating = true, margin = 16, height = 60, corner = 30)),
     )
 
@@ -81,8 +82,9 @@ object SonderThemes {
             tileLabels = true,
         ),
         tabs = TabsSpec(TabsStyle.LIST),
-        start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES, StartBlock.RECENT), clock = ClockStyle.WINDOW, art = StartArt.CHECKS, artColor = rgb(0xB9A5FB)),
+        start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES, StartBlock.RECENT), clock = ClockStyle.WINDOW, art = StartArt.CHECKS, artColor = rgb(0xB9A5FB), icons = SiteLook.PIXEL),
         settings = SettingsSpec(SettingsStyle.TILES, columns = 3),
+        search = SearchSpec(ResultStyle.OUTLINES, accentTitles = false),
         behavior = BehaviorSpec(holdToCopy = true, jumps = true),
         other = OtherColors(
             ThemeColors(
@@ -115,7 +117,7 @@ object SonderThemes {
             rows = listOf(MenuItem.SETTINGS, MenuItem.EXTENSIONS, MenuItem.DOWNLOADS, MenuItem.HISTORY, MenuItem.PRINT, MenuItem.TRANSLATE, MenuItem.DESKTOP, MenuItem.FIND, MenuItem.SHARE),
         ),
         tabs = TabsSpec(TabsStyle.STACK),
-        start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES), clock = ClockStyle.STACKED, sites = SitesStyle.WORDS, art = StartArt.DISC, artColor = rgb(0xFFFFFF), sitesLow = true),
+        start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES), clock = ClockStyle.STACKED, sites = SitesStyle.WORDS, art = StartArt.DISC, artColor = rgb(0xFFFFFF), sitesLow = true, icons = SiteLook.TINTED),
         settings = SettingsSpec(SettingsStyle.WORDS, low = true),
         behavior = BehaviorSpec(swipeUpTabs = true, holdToCopy = true),
         other = OtherColors(
@@ -150,8 +152,9 @@ object SonderThemes {
             tileLabels = true,
         ),
         tabs = TabsSpec(TabsStyle.GRID, buttons = listOf(NEW_TAB, TABS, BarItem.PRIVATE, BarItem.BOOKMARKS, BarItem.HISTORY)),
-        start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES), clock = ClockStyle.WIDE, art = StartArt.DOTS, artColor = rgb(0x262626), sitesLow = true),
+        start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES), clock = ClockStyle.WIDE, art = StartArt.DOTS, artColor = rgb(0x262626), sitesLow = true, icons = SiteLook.MONO),
         settings = SettingsSpec(SettingsStyle.WORDS, low = true),
+        search = SearchSpec(ResultStyle.LINES, accentTitles = false),
         behavior = BehaviorSpec(swipeUpTabs = true, holdToCopy = true),
         other = OtherColors(
             ThemeColors(

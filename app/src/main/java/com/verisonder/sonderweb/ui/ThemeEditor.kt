@@ -31,6 +31,8 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -68,6 +70,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -119,6 +122,15 @@ class ThemeDraft(start: ThemeSpec, from: String, val isNew: Boolean) {
     val changed get() = back.isNotEmpty()
     val canRedo get() = ahead.isNotEmpty()
 
+    /** Basic, Advanced or Code. */
+    var level by mutableStateOf(Level.BASIC)
+
+    /** Code with a mistake in it, and the theme it was written on: there again when you come back. */
+    var rough: Pair<ThemeSpec, String>? = null
+
+    /** While in Code: reads the text at once; false when something in it is wrong. */
+    var check: (() -> Boolean)? = null
+
     fun set(next: ThemeSpec) {
         if (next == spec) return
         back = (back + spec).takeLast(100)
@@ -163,6 +175,8 @@ class ThemeDraft(start: ThemeSpec, from: String, val isNew: Boolean) {
         jumps++
     }
 }
+
+enum class Level(val label: String) { BASIC("Basic"), ADVANCED("Advanced"), CODE("Code") }
 
 /** Settings, or the theme editor in its place while there's a theme being made. */
 @Composable
@@ -215,7 +229,11 @@ private fun ThemeEditor(ui: UiState, draft: ThemeDraft) = OwnLook(ui) {
     var starting by remember { mutableStateOf(false) }
     var tint by remember { mutableStateOf<ThemeTint?>(null) }
     var more by remember { mutableStateOf(false) }
-    val close = { if (draft.changed) leaving = true else leave(ui) }
+    val close = {
+        // (Code with a mistake in it is a change too.)
+        val read = draft.check?.invoke() != false
+        if (draft.changed || !read) leaving = true else leave(ui)
+    }
     BackHandler(onBack = close)
 
     Column(Modifier.fillMaxSize().background(p.bg)) {
@@ -242,127 +260,144 @@ private fun ThemeEditor(ui: UiState, draft: ThemeDraft) = OwnLook(ui) {
             Spacer(Modifier.width(6.dp))
             Box(
                 Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(p.accent).clickable {
-                    if (t.name.isBlank()) {
+                    if (draft.check?.invoke() == false) return@clickable
+                    if (draft.spec.name.isBlank()) {
                         savingAfter = true
                         naming = true
                     } else {
-                        save(ui, draft, t.name)
+                        save(ui, draft, draft.spec.name)
                     }
                 }.padding(horizontal = 20.dp),
                 contentAlignment = Alignment.Center,
             ) { Text("Save", color = p.onAccent, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
         }
 
-        // The theme itself, always in sight: only what's under it scrolls.
         Row(
-            Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.card).padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(p.card).padding(4.dp).selectableGroup(),
         ) {
-            Box(Modifier.width(118.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, p.line, RoundedCornerShape(16.dp))) {
-                ThemePicture(ui, shown, Modifier.fillMaxWidth(), dark = dark)
-                // Nothing in the little picture itself reacts.
-                Box(Modifier.matchParentSize().clickable(interactionSource = null, indication = null) { })
+            Level.entries.forEach { l ->
+                val on = l == draft.level
+                Box(
+                    Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) p.accent else Color.Transparent).selectable(on, role = Role.Tab) { draft.level = l },
+                    contentAlignment = Alignment.Center,
+                ) { Text(l.label, color = if (on) p.onAccent else p.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
             }
-            Spacer(Modifier.width(18.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column {
-                    Text("Started from", color = p.faint, fontSize = 13.sp)
-                    Text(draft.from, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(12.dp))
+        if (draft.level == Level.ADVANCED) AdvancedEditor(ui, draft, shown, dark) { dark = !dark }
+        if (draft.level == Level.CODE) CodeEditor(ui, draft, shown, dark) { dark = !dark }
+        if (draft.level == Level.BASIC) {
+            // The theme itself, always in sight: only what's under it scrolls.
+            Row(
+                Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(p.card).padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.width(118.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, p.line, RoundedCornerShape(16.dp))) {
+                    ThemePicture(ui, shown, Modifier.fillMaxWidth(), dark = dark)
+                    // Nothing in the little picture itself reacts.
+                    Box(Modifier.matchParentSize().clickable(interactionSource = null, indication = null) { })
                 }
-                Wide("Change") { starting = true }
-                if (t.other != null) Wide(if (dark) "See it light" else "See it dark") { dark = !dark }
-                Wide(if (t.start.art == StartArt.PICTURE) "Other picture" else "Own picture") {
-                    Browser.host?.pickFiles(arrayOf("image/*"), multiple = false) { uris ->
-                        val uri = uris.firstOrNull() ?: return@pickFiles
-                        ThemeFiles.addPicture(ctx, uri) { name ->
-                            if (name == null) {
-                                Browser.host?.toast("Couldn't use that picture")
-                            } else {
-                                draft.set(draft.spec.copy(start = draft.spec.start.copy(art = StartArt.PICTURE, picture = name)))
+                Spacer(Modifier.width(18.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column {
+                        Text("Started from", color = p.faint, fontSize = 13.sp)
+                        Text(draft.from, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Wide("Change") { starting = true }
+                    if (t.other != null) Wide(if (dark) "See it light" else "See it dark") { dark = !dark }
+                    Wide(if (t.start.art == StartArt.PICTURE) "Other picture" else "Own picture") {
+                        Browser.host?.pickFiles(arrayOf("image/*"), multiple = false) { uris ->
+                            val uri = uris.firstOrNull() ?: return@pickFiles
+                            ThemeFiles.addPicture(ctx, uri) { name ->
+                                if (name == null) {
+                                    Browser.host?.toast("Couldn't use that picture")
+                                } else {
+                                    draft.set(draft.spec.copy(start = draft.spec.start.copy(art = StartArt.PICTURE, picture = name)))
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .padding(bottom = 28.dp),
-        ) {
-            val colors = t.shown(dark).colors
-            Label(if (t.other == null) "Colours" else if (dark) "Colours, dark version" else "Colours, light version")
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf(
-                    ThemeTint.PAGE to "Page",
-                    ThemeTint.BAR to "Bar",
-                    ThemeTint.CARDS to "Cards",
-                    ThemeTint.TEXT to "Text",
-                    ThemeTint.ACCENT to "Accent",
-                ).forEach { (which, name) ->
-                    ColorDot(Color(colors.of(which)), name, tint == which) { tint = if (tint == which) null else which }
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                    .padding(bottom = 28.dp),
+            ) {
+                val colors = t.shown(dark).colors
+                Label(if (t.other == null) "Colours" else if (dark) "Colours, dark version" else "Colours, light version")
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    listOf(
+                        ThemeTint.PAGE to "Page",
+                        ThemeTint.BAR to "Bar",
+                        ThemeTint.CARDS to "Cards",
+                        ThemeTint.TEXT to "Text",
+                        ThemeTint.ACCENT to "Accent",
+                    ).forEach { (which, name) ->
+                        ColorDot(Color(colors.of(which)), name, tint == which) { tint = if (tint == which) null else which }
+                    }
                 }
-            }
-            AnimatedVisibility(tint != null) {
-                // Kept while it closes.
-                val which = remember { arrayOf(ThemeTint.PAGE) }.also { a -> tint?.let { a[0] = it } }[0]
-                ColorSliders(
-                    key = listOf(which, dark, draft.jumps),
-                    color = colors.of(which),
-                    onLive = { draft.live(draft.spec.with(dark, which, it)) },
-                    onDone = { draft.settle() },
-                )
-            }
-            if (shown.shown(dark).colors.text != colors.text) {
-                Note("Your text colour can't be read on these colours, so it's shown in black or white.")
-            }
+                AnimatedVisibility(tint != null) {
+                    // Kept while it closes.
+                    val which = remember { arrayOf(ThemeTint.PAGE) }.also { a -> tint?.let { a[0] = it } }[0]
+                    ColorSliders(
+                        key = listOf(which, dark, draft.jumps),
+                        color = colors.of(which),
+                        onLive = { draft.live(draft.spec.with(dark, which, it)) },
+                        onDone = { draft.settle() },
+                    )
+                }
+                if (shown.shown(dark).colors.text != colors.text) {
+                    Note("Your text colour can't be read on these colours, so it's shown in black or white.")
+                }
 
-            Label("Font")
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val fonts = listOf(ThemeFont.INTER, ThemeFont.MANROPE, ThemeFont.PIXEL, ThemeFont.BRICOLAGE, ThemeFont.DOTS, ThemeFont.PHONE) +
-                    if (t.fontFile.isNotEmpty()) listOf(ThemeFont.OWN) else emptyList()
-                fonts.forEach { f -> FontChip(t.copy(font = f), t.font == f) { draft.set(t.copy(font = f)) } }
-                Box(
-                    Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).border(1.5.dp, p.line, RoundedCornerShape(16.dp)).clickable {
-                        Browser.host?.pickFiles(arrayOf("font/*", "application/x-font-ttf", "application/x-font-otf", "application/vnd.ms-opentype", "application/octet-stream"), multiple = false) { uris ->
-                            val uri = uris.firstOrNull() ?: return@pickFiles
-                            ThemeFiles.addFont(ctx, uri) { name ->
-                                if (name == null) {
-                                    Browser.host?.toast("That isn't a font SonderWeb can use (TTF or OTF)")
-                                } else {
-                                    draft.set(draft.spec.copy(font = ThemeFont.OWN, fontFile = name))
+                Label("Font")
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val fonts = listOf(ThemeFont.INTER, ThemeFont.MANROPE, ThemeFont.PIXEL, ThemeFont.BRICOLAGE, ThemeFont.DOTS, ThemeFont.PHONE) +
+                        if (t.fontFile.isNotEmpty()) listOf(ThemeFont.OWN) else emptyList()
+                    fonts.forEach { f -> FontChip(t.copy(font = f), t.font == f) { draft.set(t.copy(font = f)) } }
+                    Box(
+                        Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).border(1.5.dp, p.line, RoundedCornerShape(16.dp)).clickable {
+                            Browser.host?.pickFiles(arrayOf("font/*", "application/x-font-ttf", "application/x-font-otf", "application/vnd.ms-opentype", "application/octet-stream"), multiple = false) { uris ->
+                                val uri = uris.firstOrNull() ?: return@pickFiles
+                                ThemeFiles.addFont(ctx, uri) { name ->
+                                    if (name == null) {
+                                        Browser.host?.toast("That isn't a font SonderWeb can use (TTF or OTF)")
+                                    } else {
+                                        draft.set(draft.spec.copy(font = ThemeFont.OWN, fontFile = name))
+                                    }
                                 }
                             }
-                        }
-                    },
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Outlined.Add, "Your own font", tint = p.accent, modifier = Modifier.size(24.dp)) }
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Outlined.Add, "Your own font", tint = p.accent, modifier = Modifier.size(24.dp)) }
+                }
+
+                Label("Roundness")
+                Amount(t.surface.corner, 0..40, onLive = { draft.live(draft.spec.rounded(it)) }) { draft.settle() }
+
+                Label("Bar")
+                Picks(listOf("Bottom" to BarPlace.BOTTOM, "Top" to BarPlace.TOP, "Side" to BarPlace.SIDE), t.place) { draft.set(t.placed(it)) }
+
+                Row(
+                    Modifier
+                        .padding(start = 18.dp, end = 18.dp, top = 20.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(p.field)
+                        .clickable { more = !more }
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Icons, clock, menu, tabs and more", color = p.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    Icon(Icons.Outlined.ExpandMore, if (more) "Close" else "Open", tint = p.mute, modifier = Modifier.size(22.dp).rotate(if (more) 180f else 0f))
+                }
+                AnimatedVisibility(more) { Column { More(draft, t) } }
             }
-
-            Label("Roundness")
-            Amount(t.surface.corner, 0..40, onLive = { draft.live(draft.spec.rounded(it)) }) { draft.settle() }
-
-            Label("Bar")
-            Picks(listOf("Bottom" to BarPlace.BOTTOM, "Top" to BarPlace.TOP, "Side" to BarPlace.SIDE), t.place) { draft.set(t.placed(it)) }
-
-            Row(
-                Modifier
-                    .padding(start = 18.dp, end = 18.dp, top = 20.dp)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(p.field)
-                    .clickable { more = !more }
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Icons, clock, menu, tabs and more", color = p.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                Icon(Icons.Outlined.ExpandMore, if (more) "Close" else "Open", tint = p.mute, modifier = Modifier.size(22.dp).rotate(if (more) 180f else 0f))
-            }
-            AnimatedVisibility(more) { Column { More(draft, t) } }
         }
     }
 
@@ -385,11 +420,12 @@ private fun ThemeEditor(ui: UiState, draft: ThemeDraft) = OwnLook(ui) {
             confirmButton = {
                 TextButton({
                     leaving = false
-                    if (t.name.isBlank()) {
+                    if (draft.check?.invoke() == false) return@TextButton
+                    if (draft.spec.name.isBlank()) {
                         savingAfter = true
                         naming = true
                     } else {
-                        save(ui, draft, t.name)
+                        save(ui, draft, draft.spec.name)
                     }
                 }) { Text("Save", color = p.accent) }
             },
@@ -428,7 +464,9 @@ private fun ColumnScope.More(draft: ThemeDraft, t: ThemeSpec) {
 
     Label("Behind the start page")
     val drawings = listOf("Nothing" to StartArt.NONE, "Waves" to StartArt.WAVES, "Checks" to StartArt.CHECKS, "Circle" to StartArt.DISC, "Dots" to StartArt.DOTS) +
-        if (t.start.picture.isNotEmpty()) listOf("Your picture" to StartArt.PICTURE) else emptyList()
+        (if (t.start.picture.isNotEmpty()) listOf("Your picture" to StartArt.PICTURE) else emptyList()) +
+        // Basic can't draw these, but keeps them.
+        (if (t.start.shapes.isNotEmpty()) listOf("Set in code" to StartArt.SHAPES) else emptyList())
     Picks(drawings, t.start.art) { draft.set(t.withArt(it)) }
 
     Label("Clock")
@@ -436,6 +474,11 @@ private fun ColumnScope.More(draft: ThemeDraft, t: ThemeSpec) {
 
     Label("Your sites")
     Picks(listOf("Icons" to SitesStyle.TILES, "Big words" to SitesStyle.WORDS), t.start.sites) { draft.set(t.copy(start = t.start.copy(sites = it))) }
+
+    if (t.start.sites == SitesStyle.TILES) {
+        Label("Icons of your sites")
+        IconPicks(draft)
+    }
 
     Label("Menu")
     Picks(listOf("Card" to MenuStyle.CARD, "Sheet" to MenuStyle.SHEET, "Full screen" to MenuStyle.FULL, "Bubbles" to MenuStyle.BUBBLES), t.menu.style) { draft.set(t.copy(menu = t.menu.styled(it))) }
@@ -455,12 +498,12 @@ private fun ColumnScope.More(draft: ThemeDraft, t: ThemeSpec) {
 }
 
 @Composable
-private fun Label(text: String) {
+internal fun Label(text: String) {
     Text(text, color = LocalPalette.current.mute, fontSize = 14.sp, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 10.dp))
 }
 
 @Composable
-private fun Note(text: String) {
+internal fun Note(text: String) {
     Text(text, color = LocalPalette.current.faint, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp))
 }
 
@@ -502,7 +545,7 @@ private fun ColorDot(color: Color, name: String, on: Boolean, onClick: () -> Uni
 /** Any colour: which one, how strong, how light, or its code. The theme's picture follows at once.
  *  [key]: starts over from [color] when it changes. */
 @Composable
-private fun ColorSliders(key: Any, color: Int, onLive: (Int) -> Unit, onDone: () -> Unit) {
+internal fun ColorSliders(key: Any, color: Int, onLive: (Int) -> Unit, onDone: () -> Unit) {
     val p = LocalPalette.current
     val hsl = remember(key) { FloatArray(3).also { ColorUtils.colorToHSL(color, it) } }
     var hue by remember(key) { mutableStateOf(hsl[0]) }
@@ -555,7 +598,7 @@ private fun Track(label: String, value: Float, range: ClosedFloatingPointRange<F
 }
 
 @Composable
-private fun Amount(value: Int, range: IntRange, onLive: (Int) -> Unit, onDone: () -> Unit) {
+internal fun Amount(value: Int, range: IntRange, onLive: (Int) -> Unit, onDone: () -> Unit) {
     val p = LocalPalette.current
     Slider(
         value = value.coerceIn(range).toFloat(),
@@ -569,7 +612,7 @@ private fun Amount(value: Int, range: IntRange, onLive: (Int) -> Unit, onDone: (
 
 /** A few choices beside each other, one of them on. They scroll when there's no room. */
 @Composable
-private fun <T> Picks(options: List<Pair<String, T>>, value: T, onPick: (T) -> Unit) {
+internal fun <T> Picks(options: List<Pair<String, T>>, value: T, onPick: (T) -> Unit) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (name, v) ->

@@ -80,6 +80,11 @@ import androidx.compose.ui.unit.sp
 import com.verisonder.sonderweb.browser.Browser
 import com.verisonder.sonderweb.core.AddressInput
 import com.verisonder.sonderweb.core.Sky
+import com.verisonder.sonderweb.core.Fill
+import com.verisonder.sonderweb.core.IconMask
+import com.verisonder.sonderweb.core.Shade
+import com.verisonder.sonderweb.core.SiteLook
+import com.verisonder.sonderweb.core.ThemeSpec
 import com.verisonder.sonderweb.core.UrlText
 import com.verisonder.sonderweb.core.WeatherCodes
 import com.verisonder.sonderweb.data.Shortcut
@@ -644,6 +649,8 @@ private fun SiteTile(host: String, title: String) {
     val p = LocalPalette.current
     val bmp = SiteIcons.icons[host]
     val shape = RoundedCornerShape(LocalTileCorner.current)
+    val look = LocalSiteLook.current
+    if (look != null && look.start.icons != SiteLook.OWN) return ThemedSite(look, bmp, host, title)
     // A logo rather than an app-style icon (YouTube's play button, Gmail's M: wider than tall):
     // drawn a little smaller and uncut, so it fits and stays sharp.
     val logo = bmp != null && bmp.width >= 64 && kotlin.math.abs(bmp.width - bmp.height) > minOf(bmp.width, bmp.height) / 8
@@ -688,6 +695,79 @@ private fun SiteTile(host: String, title: String) {
                 )
             }
         }
+    }
+}
+
+/** The theme your sites' icons are drawn for; null: as each site has them. */
+internal val LocalSiteLook = androidx.compose.runtime.staticCompositionLocalOf<ThemeSpec?> { null }
+
+/** A site's icon the way the theme [look] wants it: in one colour on a tile, or in big pixels. */
+@Composable
+private fun ThemedSite(look: ThemeSpec, bmp: android.graphics.Bitmap?, host: String, title: String) {
+    val p = LocalPalette.current
+    val pixel = look.start.icons == SiteLook.PIXEL
+    val drawn by androidx.compose.runtime.produceState(ThemedIcons.ready(bmp, pixel), bmp, pixel) {
+        value = ThemedIcons.ready(bmp, pixel) ?: bmp?.let { ThemedIcons.make(it, pixel) }
+    }
+    val hard = look.surface.shade == Shade.HARD
+    val corner = LocalTileCorner.current
+    val ink = if (look.start.icons == SiteLook.TINTED) p.accentInk else p.text
+    Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .size(if (hard) 48.dp else 52.dp)
+                .surface(look.surface.copy(shade = if (hard) Shade.HARD else Shade.NONE, border = minOf(look.surface.border, 2), fill = Fill.SOLID), corner, p.field, p.line),
+            contentAlignment = Alignment.Center,
+        ) {
+            val icon = drawn
+            if (icon != null) {
+                Image(
+                    icon,
+                    title,
+                    contentScale = ContentScale.Fit,
+                    colorFilter = if (pixel) null else androidx.compose.ui.graphics.ColorFilter.tint(ink),
+                    filterQuality = if (pixel) androidx.compose.ui.graphics.FilterQuality.None else androidx.compose.ui.graphics.FilterQuality.High,
+                    modifier = Modifier.size(if (pixel) 32.dp else 28.dp),
+                )
+            } else if (bmp == null) {
+                Text(title.ifBlank { host }.firstOrNull()?.uppercase() ?: "•", color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+/** The icons as themes draw them, each made once. */
+private object ThemedIcons {
+    private val made = object : LinkedHashMap<Pair<android.graphics.Bitmap, Boolean>, androidx.compose.ui.graphics.ImageBitmap>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<android.graphics.Bitmap, Boolean>, androidx.compose.ui.graphics.ImageBitmap>) = size > 60
+    }
+
+    fun ready(bmp: android.graphics.Bitmap?, pixel: Boolean) = bmp?.let { made[it to pixel] }
+
+    suspend fun make(bmp: android.graphics.Bitmap, pixel: Boolean): androidx.compose.ui.graphics.ImageBitmap? {
+        val icon = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching {
+                // Sharp enough at 28 dp, and quick.
+                val k = 192f / maxOf(bmp.width, bmp.height)
+                val s = if (k < 1f) android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * k).toInt().coerceAtLeast(1), (bmp.height * k).toInt().coerceAtLeast(1), true) else bmp
+                val w = s.width
+                val h = s.height
+                val px = IntArray(w * h)
+                s.getPixels(px, 0, w, 0, 0, w, h)
+                if (pixel) {
+                    android.graphics.Bitmap.createBitmap(IconMask.pixels(px, w, h, 16), 16, 16, android.graphics.Bitmap.Config.ARGB_8888)
+                } else {
+                    // A logo that isn't square, or has see-through corners all round, stands free.
+                    val free = kotlin.math.abs(w - h) > minOf(w, h) / 8 || px.count { (it ushr 24) < 60 } > w * h * 0.26f
+                    val mask = IconMask.of(px, w, h, free)
+                    val b = IconMask.box(mask, w, h)
+                    val all = android.graphics.Bitmap.createBitmap(IntArray(w * h) { (mask[it] shl 24) or 0xFFFFFF }, w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                    android.graphics.Bitmap.createBitmap(all, b[0], b[1], b[2] - b[0], b[3] - b[1])
+                }.asImageBitmap()
+            }.getOrNull()
+        } ?: return null
+        made[bmp to pixel] = icon
+        return icon
     }
 }
 
