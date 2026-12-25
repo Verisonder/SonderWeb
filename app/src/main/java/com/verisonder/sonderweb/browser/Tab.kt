@@ -80,6 +80,19 @@ class Tab(val id: Long, val isPrivate: Boolean, val profile: String = "") {
     var askedUrl: String? = null
     var askedAt = 0L
 
+    /** What you typed, when [askedUrl] is only a guess that it's a site ("node.js"), and the search
+     *  for it that takes over once there turned out to be no such site (see [Retry.searchInstead]). */
+    var askedWords: String? = null
+    var searchNext: String? = null
+
+    /** You just asked for [url] here. */
+    fun asked(url: String, words: String? = null) {
+        askedUrl = url
+        askedAt = android.os.SystemClock.elapsedRealtime()
+        askedWords = words
+        searchNext = null
+    }
+
     /** [retryUrl] gets one more try, not several. */
     var retryOnce = false
 

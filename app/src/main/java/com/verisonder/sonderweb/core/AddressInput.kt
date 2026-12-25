@@ -3,7 +3,9 @@ package com.verisonder.sonderweb.core
 /** What the address bar turns typed text into. */
 sealed class Resolved {
     abstract val url: String
-    data class Address(override val url: String) : Resolved()
+    /** [words]: what was typed, when it only looks like a site's name ("node.js"): it's searched
+     *  for if there is no such site. Null when it's plainly an address. */
+    data class Address(override val url: String, val words: String? = null) : Resolved()
     data class Search(override val url: String, val query: String) : Resolved()
     data class BangSearch(override val url: String, val bang: String, val query: String) : Resolved()
 }
@@ -26,10 +28,18 @@ object AddressInput {
         if (schemes.any { lower.startsWith(it) } && !text.contains(' ')) return Resolved.Address(text)
 
         if (!text.contains(' ')) {
-            hostTarget(text)?.let { return Resolved.Address(it) }
+            hostTarget(text)?.let { return Resolved.Address(it, text.takeIf(::maybeWords)) }
         }
         return Resolved.Search(engine.urlFor(text), text)
     }
+
+    /** Names on a home or office network: never sent to a search engine. */
+    private val privateEndings = setOf("local", "lan", "home", "internal", "intranet", "corp", "localdomain", "localhost", "arpa", "onion", "test")
+
+    /** Only words with dots between them: no path, port or query, which only an address has. */
+    private fun maybeWords(text: String): Boolean =
+        text.contains('.') && text.none { it in "/:?#[" } && !ipv4.matches(text) &&
+            text.substringAfterLast('.').lowercase() !in privateEndings
 
     private fun bang(text: String): Resolved? {
         val parts = text.split(Regex("\\s+"))

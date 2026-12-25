@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import com.verisonder.sonderweb.core.UrlText
+import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebRequestError
 
 /**
@@ -11,7 +12,7 @@ import org.mozilla.geckoview.WebRequestError
  * cuts a background app's network) or had just come back (the connection or VPN still waking up).
  * They load again by themselves once you're in the app and online, instead of staying on the
  * error page until you refresh. A search or address you just typed also gets one more try when
- * the network drops it.
+ * the network drops it, and words that only looked like an address are searched for.
  */
 object Retry {
     /** How long after coming back a failed load still counts as "the network waking up". */
@@ -61,16 +62,52 @@ object Retry {
         return code != WebRequestError.ERROR_UNKNOWN_HOST || took > 3000
     }
 
+    /**
+     * You typed words with a dot between them ("node.js"), and there is no site by that name: they
+     * are searched for, in place of the error page. Not while the network itself is the problem: a
+     * lookup that got lost, or one just after coming back to the app, is tried again first.
+     */
+    fun searchInstead(tab: Tab, uri: String?, code: Int): Boolean {
+        val words = tab.askedWords ?: return false
+        if (code != WebRequestError.ERROR_UNKNOWN_HOST || uri == null || !inFront || !online()) return false
+        if (UrlText.host(uri) != UrlText.host(tab.askedUrl)) return false
+        val triedAgain = tab.retryUrl == uri && tab.retries > 0
+        val took = android.os.SystemClock.elapsedRealtime() - tab.askedAt
+        val waking = System.currentTimeMillis() - backAt <= GRACE
+        if (!triedAgain && (waking || took > 3000)) return false
+        tab.retryUrl = null
+        tab.retries = 0
+        tab.askedWords = null
+        tab.loadFailed = true
+        tab.searchNext = Browser.prefs.engine().urlFor(words)
+        // Normally as soon as the empty page is there (see [stopped]); this is in case it never says so.
+        Browser.main.postDelayed({ search(tab) }, 600)
+        return true
+    }
+
+    /** The search takes the place of the site that wasn't there: back goes to the page before it. */
+    private fun search(tab: Tab) {
+        val url = tab.searchNext ?: return
+        tab.searchNext = null
+        if (tab !in Browser.tabs || !tab.session.isOpen) return
+        tab.asked(url)
+        tab.url = url
+        tab.loading = true
+        tab.session.load(GeckoSession.Loader().uri(url).flags(GeckoSession.LOAD_FLAGS_REPLACE_HISTORY))
+    }
+
     /** A load finished. After a failure this is the error page finishing: keep trying. */
     fun stopped(tab: Tab, success: Boolean) {
         if (tab.loadFailed) {
             tab.loadFailed = false
+            if (tab.searchNext != null) Browser.main.post { search(tab) }
             return
         }
         if (success) {
             tab.retryUrl = null
             tab.retries = 0
             tab.askedUrl = null
+            tab.askedWords = null
         }
     }
 

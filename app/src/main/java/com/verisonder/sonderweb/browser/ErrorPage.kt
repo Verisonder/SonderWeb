@@ -7,6 +7,9 @@ import org.mozilla.geckoview.WebRequestError
 /** A plain page shown when a site can't be loaded. */
 object ErrorPage {
 
+    /** Nothing at all, for the moment until the search for what you typed takes its place. */
+    const val empty = "data:text/html,<meta name=color-scheme content='light dark'>"
+
     fun html(uri: String?, error: WebRequestError): String {
         val host = UrlText.host(uri).ifEmpty { uri ?: "" }
         val (title, body) = when (error.code) {

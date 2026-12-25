@@ -635,21 +635,22 @@ object Browser {
     fun go(input: String, tab: Tab? = current) {
         val target = AddressInput.resolve(input, prefs.engine()) ?: return
         val t = tab ?: newTab(null, isPrivate = false)
-        load(t, target.url)
+        load(t, target.url, (target as? com.verisonder.sonderweb.core.Resolved.Address)?.words)
     }
 
-    fun load(tab: Tab, url: String) {
+    /** [words]: what you typed, if [url] is only a guess at what you meant (see [Retry.searchInstead]). */
+    fun load(tab: Tab, url: String, words: String? = null) {
         // A video is playing here: the new page opens in its own tab and the video keeps going
         // in the floating window (back from there returns to the video).
         if (keepsPlaying(tab)) {
-            newTab(url, isPrivate = tab.isPrivate, opener = tab)
+            val own = newTab(url, isPrivate = tab.isPrivate, opener = tab)
+            if (words != null) own.asked(url, words)
             return
         }
         tab.url = url
         tab.loading = true
         tab.pendingState = null
-        tab.askedUrl = url
-        tab.askedAt = android.os.SystemClock.elapsedRealtime()
+        tab.asked(url, words)
         if (tab.ready) tab.session.loadUri(url) else tab.pendingUrl = url
         if (current !== tab) select(tab) else wakeTab(tab)
     }

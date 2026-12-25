@@ -137,6 +137,8 @@ object Delegates {
             uri: String?,
             error: WebRequestError,
         ): GeckoResult<String>? {
+            // Something typed with a dot in it that turned out not to be a site: searched for instead.
+            if (Retry.searchInstead(tab, uri, error.code)) return GeckoResult.fromValue(ErrorPage.empty)
             tab.loading = false
             Retry.failed(tab, uri, error.code)
             return GeckoResult.fromValue(ErrorPage.html(uri, error))

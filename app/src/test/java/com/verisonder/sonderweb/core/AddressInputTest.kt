@@ -33,6 +33,16 @@ class AddressInputTest {
         assertTrue(AddressInput.resolve("what is example.com", ddg) is Resolved.Search)
     }
 
+    /** Words with a dot may be a site; if there's none by that name, they're searched for. */
+    @Test fun wordsWithDots() {
+        fun words(s: String) = (AddressInput.resolve(s, ddg) as? Resolved.Address)?.words
+        assertEquals("node.js", words("node.js"))
+        assertEquals("example.com", words(" example.com "))
+        // Plainly addresses, or names on your own network: never handed to the search engine.
+        listOf("https://node.js", "example.com/secret", "example.com:8443", "example.com?q=1", "192.168.1.1", "localhost", "nas.local", "router.LAN")
+            .forEach { assertNull(it, words(it)) }
+    }
+
     @Test fun bangs() {
         assertEquals("https://en.wikipedia.org/wiki/Special:Search?search=Tangier", url("!w Tangier"))
         assertEquals("https://en.wikipedia.org/wiki/Special:Search?search=Tangier", url("Tangier !w"))
