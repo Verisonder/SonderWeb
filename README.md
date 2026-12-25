@@ -27,6 +27,18 @@ SonderWeb is a calm, quiet browser in the spirit of Helium on the desktop: almos
 
 Nothing is sent to any SonderWeb server, because there isn't one.
 
+## Themes
+
+<p align="center">
+  <img src="docs/assets/themes.png" alt="The five themes that come with SonderWeb: Thumbline, Thumbline Glass, Cartridge, Sidecar and Null" width="100%">
+</p>
+
+A theme changes the whole browser. This is Thumbline:
+
+<p align="center">
+  <img src="docs/assets/theme-parts.png" alt="Thumbline's start page, menu, tab list, search page and settings" width="100%">
+</p>
+
 ## SonderCircle — circle to search
 
 **A more private circle to search.** The screenshot stays on your phone; only what you circle or pick is sent, and only to the search engine you choose. No Google account needed.
@@ -65,6 +77,7 @@ It needs one switch under Accessibility, used only to take the screenshot when y
 | **!bangs and your search engine** | `!w Tangier`, `!yt lofi`, `!gh sonder` search a site directly. DuckDuckGo by default, restyled to match the browser; Brave, Startpage, Qwant, Ecosia, Kagi, Google, Bing or your own. |
 | **Asks before opening apps** | A link an app could open asks first: open the app, or stay in the browser. |
 | **Encrypted DNS** | Off by default so a VPN or DNS blocker keeps working; Quad9, Mullvad or Cloudflare when you want it. |
+| **Themes** | Change how the whole browser looks, or only parts of it: colours, bar, menu, tabs, start page, settings, search page and widget. Five come with it. Make your own with simple controls, piece by piece or in code, share it in Community themes, and rate other people's. |
 | **Yours to shape** | Light, dark or system theme, with pure black (OLED) for the dark side; bar on top or bottom, floating or docked, at the size you like; the small button in any corner or anywhere you set; a plain menu or one grouped like Firefox's; a round or squircle app icon. |
 | **Import / Export** | Save your settings, start page and bookmarks to a file and bring them back (or to another phone). Bookmarks come and go as the HTML file Chrome, Firefox, Edge, Brave and Safari use. |
 | **Tabs that remember** | The tab list shows a picture of each page and keeps it when the app restarts. A page that comes back blank after you've been away is redrawn by itself. |
