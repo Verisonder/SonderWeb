@@ -416,6 +416,9 @@ internal fun Omnibox(
     }
 }
 
+/** With a theme on, its font for the small numbers too (they have a text style of their own). */
+private fun themeFont() = com.verisonder.sonderweb.data.AppTheme.current?.let { fontOf(it) }
+
 /** uBlock Origin's button: a small shield and the number it blocked on this page. */
 @Composable
 private fun ShieldButton(tab: Tab) {
@@ -435,6 +438,7 @@ private fun ShieldButton(tab: Tab) {
                 tab.blockedBadge,
                 color = p.mute,
                 fontSize = 12.sp,
+                fontFamily = themeFont(),
                 fontWeight = FontWeight.Medium,
                 style = TextStyle(lineHeight = 12.sp, lineHeightStyle = Centered),
             )
@@ -506,6 +510,7 @@ fun TabCountButton(count: Int, top: Boolean, width: androidx.compose.ui.unit.Dp 
                     if (n > 99) ":D" else n.toString(),
                     color = p.mute,
                     fontSize = if (n > 9) 9.sp else 11.sp,
+                    fontFamily = themeFont(),
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     style = TextStyle(lineHeight = 11.sp, lineHeightStyle = Centered),

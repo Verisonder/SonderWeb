@@ -755,7 +755,9 @@ private fun BoxScope.BarArea(
         }
     } else {
         // Bottom bar, slide mode: swipe it down and it stays down until you tap its handle.
-        val canPutDown = !barTop && hideMode == Bar.SLIDE && !ui.editing && !ui.finding
+        // Not on the start page, where the bar always stays (a theme's bar is there too).
+        val onStart = tab?.isBlank == true
+        val canPutDown = !barTop && hideMode == Bar.SLIDE && !ui.editing && !ui.finding && !onStart
         // Settings › Tabs › Swipe up for tabs: up opens the tab list (down still puts it away).
         val swipeTabs = !barTop && !ui.editing && !ui.finding && remember(ui.themeVersion, ui.panel) { Browser.prefs.swipeUpTabs }
         val pull = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -779,10 +781,10 @@ private fun BoxScope.BarArea(
                     null
                 },
             ) {
-                SwipeToCompact(!ui.editing && !ui.finding && hideMode != Bar.ALWAYS) { Scaled(barScale) { AddressBar(ui, tab, barTop, look) } }
+                SwipeToCompact(!ui.editing && !ui.finding && hideMode != Bar.ALWAYS && !onStart) { Scaled(barScale) { AddressBar(ui, tab, barTop, look) } }
             }
         }
-        DownHandle(barTop, tab)
+        DownHandle(barTop, tab, shown = Bar.down && !onStart)
     }
 }
 
@@ -834,9 +836,9 @@ private fun SwipeDownToHide(
 /** The slim handle at the bar's edge while the bar is put away. Tap it, or slide it any way
  *  (sideways, or out from the edge), to bring the bar back. */
 @Composable
-private fun BoxScope.DownHandle(barTop: Boolean, tab: com.verisonder.sonderweb.browser.Tab?) {
-    val shown by animateFloatAsState(if (Bar.down) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "downHandle")
-    if (shown < 0.01f) return
+private fun BoxScope.DownHandle(barTop: Boolean, tab: com.verisonder.sonderweb.browser.Tab?, shown: Boolean) {
+    val there by animateFloatAsState(if (shown) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "downHandle")
+    if (there < 0.01f) return
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val slide = with(LocalDensity.current) { 20.dp.toPx() }
     Box(
@@ -851,8 +853,8 @@ private fun BoxScope.DownHandle(barTop: Boolean, tab: com.verisonder.sonderweb.b
             )
             .size(width = 140.dp, height = 30.dp)
             .graphicsLayer {
-                alpha = shown
-                scaleX = 0.4f + 0.6f * shown
+                alpha = there
+                scaleX = 0.4f + 0.6f * there
             }
             .pointerInput(Unit) {
                 var moved = androidx.compose.ui.geometry.Offset.Zero
@@ -875,7 +877,7 @@ private fun BoxScope.DownHandle(barTop: Boolean, tab: com.verisonder.sonderweb.b
             .clickable(
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                 indication = null,
-                enabled = Bar.down,
+                enabled = shown,
             ) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 Bar.expand()
