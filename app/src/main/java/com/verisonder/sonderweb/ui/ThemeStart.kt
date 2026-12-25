@@ -84,7 +84,7 @@ private fun ThemeSpec.room(edge: Edge): Dp {
 /** The start page as a theme lays it out. What you switched off in Settings › Start page (clock,
  *  shortcuts) stays off. [small]: drawn on a card, without the extra rows. */
 @Composable
-internal fun ThemeStart(ui: UiState, tab: Tab, look: ThemeSpec, small: Boolean) {
+internal fun ThemeStart(ui: UiState, tab: Tab?, look: ThemeSpec, small: Boolean) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     val prefs = Browser.prefs
@@ -106,8 +106,11 @@ internal fun ThemeStart(ui: UiState, tab: Tab, look: ThemeSpec, small: Boolean) 
     var editing by remember { mutableStateOf<Int?>(null) } // index, or -1 for a new one
 
     val d = LocalDensity.current
-    val top = with(d) { WindowInsets.displayCutout.getTop(this).toDp() } + look.room(Edge.TOP)
-    val bottom = with(d) { WindowInsets.navigationBars.getBottom(this).toDp() } + look.room(Edge.BOTTOM)
+    // Drawn small it has no camera hole or gesture bar to keep clear of.
+    val hole = with(d) { WindowInsets.displayCutout.getTop(this).toDp() }
+    val gesture = with(d) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val top = (if (small) 0.dp else hole) + look.room(Edge.TOP)
+    val bottom = (if (small) 0.dp else gesture) + look.room(Edge.BOTTOM)
     // A dock leaves its side free for itself.
     val right = if (look.strips.any { it.edge == Edge.RIGHT }) look.room(Edge.RIGHT) else 0.dp
     val left = if (look.strips.any { it.edge == Edge.LEFT }) look.room(Edge.LEFT) else 0.dp
@@ -115,11 +118,11 @@ internal fun ThemeStart(ui: UiState, tab: Tab, look: ThemeSpec, small: Boolean) 
     val sites: @Composable ColumnScope.() -> Unit = {
         if (prefs.showShortcuts) {
             when (look.start.sites) {
-                SitesStyle.WORDS -> Words(shortcuts, onOpen = { Browser.load(tab, it.url) }, onEdit = { editing = it }, onAdd = { editing = -1 })
+                SitesStyle.WORDS -> Words(shortcuts, onOpen = { s -> tab?.let { Browser.load(it, s.url) } }, onEdit = { editing = it }, onAdd = { editing = -1 })
                 SitesStyle.TILES -> CompositionLocalProvider(LocalTileCorner provides look.surface.corner.coerceAtMost(26).dp) {
                     ShortcutGrid(
                         shortcuts,
-                        onOpen = { Browser.load(tab, it.url) },
+                        onOpen = { s -> tab?.let { Browser.load(it, s.url) } },
                         onEdit = { editing = it },
                         onRemove = { i ->
                             prefs.shortcuts = shortcuts.filterIndexed { j, _ -> j != i }
@@ -185,7 +188,7 @@ internal fun ThemeStart(ui: UiState, tab: Tab, look: ThemeSpec, small: Boolean) 
                 }
             }
             // Your extra rows (Settings › Start page › Advanced) stay, whatever the theme.
-            if (!small) StartSections(ui, tab)
+            if (!small && tab != null) StartSections(ui, tab)
             if (low && StartBlock.SITES in look.start.blocks) {
                 Spacer(Modifier.height(24.dp))
                 Spacer(Modifier.weight(1f))
@@ -274,7 +277,7 @@ private fun Words(shortcuts: List<Shortcut>, onOpen: (Shortcut) -> Unit, onEdit:
 
 /** The page you were on last, to carry on with. */
 @Composable
-private fun Recent(tab: Tab, look: ThemeSpec) {
+private fun Recent(tab: Tab?, look: ThemeSpec) {
     val p = LocalPalette.current
     val last = Browser.tabs.filter { !it.isPrivate && !it.isBlank && it !== tab }.maxByOrNull { it.lastUsed } ?: return
     Column(

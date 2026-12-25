@@ -123,15 +123,17 @@ private val Bricolage = FontFamily(
 )
 
 /** The font of the app's own screens: the theme's, else Inter or the phone's font (see [AppFont]). */
-val Inter: FontFamily
-    get() = when (AppTheme.current?.font) {
-        ThemeFont.INTER -> InterFonts
-        ThemeFont.PHONE -> FontFamily.Default
-        ThemeFont.MANROPE -> Manrope
-        ThemeFont.PIXEL -> Pixelify
-        ThemeFont.BRICOLAGE -> Bricolage
-        null -> if (AppFont.phone) FontFamily.Default else InterFonts
-    }
+val Inter: FontFamily get() = fontOf(AppTheme.current)
+
+/** The font of [theme] (null: the app's own look). */
+fun fontOf(theme: ThemeSpec?): FontFamily = when (theme?.font) {
+    ThemeFont.INTER -> InterFonts
+    ThemeFont.PHONE -> FontFamily.Default
+    ThemeFont.MANROPE -> Manrope
+    ThemeFont.PIXEL -> Pixelify
+    ThemeFont.BRICOLAGE -> Bricolage
+    null -> if (AppFont.phone) FontFamily.Default else InterFonts
+}
 
 /** A theme's colours as the app's palette. */
 fun paletteOf(t: ThemeSpec): Palette {

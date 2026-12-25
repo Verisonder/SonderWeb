@@ -336,7 +336,8 @@ private fun StripButton(item: BarItem, ui: UiState, tab: Tab?, look: ThemeSpec, 
     // With hard shadows each button is a key of its own; New tab stands out.
     val lit = hard && item == BarItem.NEW_TAB
     val ink = if (lit) p.onAccent else p.text
-    val on = tab != null && when (item) {
+    // (No tab: a small picture of the theme, with everything lit.)
+    val on = tab == null || when (item) {
         BarItem.BACK -> tab.canGoBack || !tab.isBlank
         BarItem.FORWARD -> tab.canGoForward
         BarItem.RELOAD -> !tab.isBlank

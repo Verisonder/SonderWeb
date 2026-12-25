@@ -107,9 +107,15 @@ private enum class Page(val title: String) {
     Start("Start page"),
     Search("Search engine"),
     Look("Appearance"),
+    Themes("Community themes"),
+    Make("Make your own"),
     Tabs("Tabs"),
     Profiles("Profiles"),
     About("About SonderWeb"),
+    ;
+
+    /** The page this one opens from; null = the list. */
+    val parent: Page? get() = if (this == Themes || this == Make) Look else null
 }
 
 /** Every setting by name, so the search box can find it. */
@@ -172,17 +178,23 @@ private val index: List<Pair<String, Page>> = (
     "Videos" to Page.Tabs,
     "Search engine" to Page.Search,
     "!bangs" to Page.Search,
-    "Theme" to Page.Look,
-    "Dark mode" to Page.Look,
-    "Address bar position" to Page.Look,
-    "Floating address bar" to Page.Look,
-    "Hide address bar" to Page.Look,
-    "Address bar size" to Page.Look,
-    "Button size" to Page.Look,
-    "Button position" to Page.Look,
+    "Community themes" to Page.Themes,
+    "Themes" to Page.Themes,
+    "Make your own theme" to Page.Make,
+    "Theme" to Page.Make,
+    "Accent colour" to Page.Make,
+    "Font" to Page.Make,
+    "App icon" to Page.Make,
+    "Dark mode" to Page.Make,
+    "Address bar position" to Page.Make,
+    "Floating address bar" to Page.Make,
+    "Hide address bar" to Page.Make,
+    "Address bar size" to Page.Make,
+    "Button size" to Page.Make,
+    "Button position" to Page.Make,
     "Update" to Page.About,
     "Version" to Page.About,
-    "Status bar" to Page.Look,
+    "Status bar" to Page.Make,
     "Reopen tabs" to Page.Tabs,
     "Profiles" to Page.Profiles,
     "Accounts" to Page.Profiles,
@@ -212,7 +224,7 @@ fun SettingsScreen(ui: UiState) {
     // The main list keeps its place while you're in a page, so back returns where you were.
     val mainScroll = rememberScrollState()
 
-    BackHandler(enabled = page != null) { page = null }
+    BackHandler(enabled = page != null) { page = page?.parent }
 
     Column(Modifier.fillMaxSize().background(p.bg)) {
         Row(
@@ -220,7 +232,7 @@ fun SettingsScreen(ui: UiState) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButtonSmall(Icons.AutoMirrored.Outlined.ArrowBack, "Back", size = 48) {
-                if (page != null) page = null else close()
+                if (page != null) page = page?.parent else close()
             }
             Spacer(Modifier.width(8.dp))
             Text(
@@ -239,7 +251,8 @@ fun SettingsScreen(ui: UiState) {
             targetState = page,
             transitionSpec = {
                 // Deeper: new page comes in from the right; back: the list returns from the left.
-                val forward = targetState != null
+                fun depth(at: Page?) = if (at == null) 0 else if (at.parent == null) 1 else 2
+                val forward = depth(targetState) > depth(initialState)
                 val dir = if (forward) 1 else -1
                 (slideInHorizontally(spring(dampingRatio = 0.9f, stiffness = 500f)) { it * dir / 4 } + fadeIn(tween(180)))
                     .togetherWith(slideOutHorizontally(tween(200)) { -it * dir / 6 } + fadeOut(tween(120)))
@@ -261,7 +274,9 @@ fun SettingsScreen(ui: UiState) {
                 Page.Shields -> ShieldsPage(ui)
                 Page.Start -> StartSettings(ui)
                 Page.Search -> SearchPage()
-                Page.Look -> LookPage(ui)
+                Page.Look -> AppearancePage(ui, onThemes = { page = Page.Themes }, onMake = { page = Page.Make })
+                Page.Themes -> ThemesPage(ui)
+                Page.Make -> MakePage(ui)
                 Page.Tabs -> TabsPage()
                 Page.Profiles -> ProfilesPage()
                 Page.About -> AboutPage(ui)
@@ -430,7 +445,7 @@ private fun iconFor(page: Page): ImageVector = when (page) {
     Page.Shields -> Icons.Outlined.Extension
     Page.Start -> Icons.Outlined.Dashboard
     Page.Search -> Icons.Outlined.Search
-    Page.Look -> Icons.Outlined.Palette
+    Page.Look, Page.Themes, Page.Make -> Icons.Outlined.Palette
     Page.Tabs -> Icons.Outlined.Tab
     Page.Profiles -> Icons.Outlined.ManageAccounts
     Page.About -> Icons.Outlined.Info
@@ -605,9 +620,11 @@ private fun SearchPage() {
     }
 }
 
+/** Settings › Appearance › Make your own: SonderWeb's own look, set the way you like. */
 @Composable
-private fun LookPage(ui: UiState) {
+private fun MakePage(ui: UiState) {
     val p = LocalPalette.current
+    ThemeInTheWay(ui)
     val prefs = Browser.prefs
     var theme by remember { mutableStateOf(prefs.theme) }
     var pureBlack by remember { mutableStateOf(prefs.pureBlack) }

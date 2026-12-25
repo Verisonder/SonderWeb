@@ -234,13 +234,16 @@ private fun startLook(ui: UiState): StartLook {
 /** What a new tab shows: the time, a greeting, the weather, a search box and your shortcuts,
  *  on the theme's colour, a colour you pick, or your wallpaper (Settings › Start page). */
 @Composable
-fun StartPage(ui: UiState, preview: com.verisonder.sonderweb.browser.Tab? = null) {
+fun StartPage(
+    ui: UiState,
+    preview: com.verisonder.sonderweb.browser.Tab? = null,
+    theme: com.verisonder.sonderweb.core.ThemeSpec? = com.verisonder.sonderweb.data.AppTheme.current,
+) {
     val tab = preview ?: Browser.current ?: return
     if (tab.isPrivate) {
         StartPageBody(ui, preview)
         return
     }
-    val theme = com.verisonder.sonderweb.data.AppTheme.current
     if (theme != null) {
         androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides paletteOf(theme)) { ThemeStart(ui, tab, theme, small = preview != null) }
         return
