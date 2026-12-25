@@ -133,6 +133,9 @@ class UiState {
     /** Whose page Settings › Community themes shows, when it shows someone's. */
     var maker by mutableStateOf("")
 
+    /** Messages come this high while a page has buttons at the bottom. */
+    var messageRoom by mutableStateOf<androidx.compose.ui.unit.Dp?>(null)
+
     /** Settings opens at this page (its name), once. */
     var settingsPage by mutableStateOf<String?>(null)
 }
@@ -628,7 +631,7 @@ fun BrowserScreen(activity: MainActivity) {
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(
                         bottom = when {
-                            ui.panel != Panel.None -> 72.dp
+                            ui.panel != Panel.None -> ui.messageRoom ?: 72.dp
                             // Just above a theme's bottom strip.
                             look != null -> with(density) { (covered - topOver).toDp() } + 12.dp
                             barTop -> 16.dp

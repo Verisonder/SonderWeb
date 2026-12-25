@@ -5,6 +5,19 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
+import com.verisonder.sonderweb.core.searchColors
+import com.verisonder.sonderweb.core.Edge
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -75,7 +88,7 @@ import kotlinx.coroutines.delay
 /** How many shared themes show at first, and with each "Show more". */
 private const val PAGE = 12
 
-/** One theme on the Community page: its picture, name, maker and stars. What it says about itself is on its sheet. */
+/** One theme on the Community page: its picture, name, maker and stars. What it says about itself is on its page. */
 @Composable
 internal fun ThemeEntry(ui: UiState, t: ThemeSpec?, by: String, modifier: Modifier, shared: SharedTheme? = null, onMaker: (() -> Unit)? = null, onClick: () -> Unit) {
     val p = LocalPalette.current
@@ -389,7 +402,7 @@ private fun Face(name: String, size: Int) {
 
 /** Someone's page: their picture, how their themes are liked, and all of them. */
 @Composable
-internal fun MakerPage(ui: UiState, name: String, onBack: () -> Unit) {
+internal fun MakerPage(ui: UiState, name: String, onTheme: (Listed) -> Unit, onBack: () -> Unit) {
     val p = LocalPalette.current
     LaunchedEffect(Unit) { Community.load() }
     val ours = name == SonderThemes.AUTHOR
@@ -397,11 +410,7 @@ internal fun MakerPage(ui: UiState, name: String, onBack: () -> Unit) {
     val shared = Community.of(name)
     val official = if (ours) SonderThemes.all else emptyList()
     val votes = shared.sumOf { it.votes }
-    var picked by remember { mutableStateOf<SharedTheme?>(null) }
-    var asking by remember { mutableStateOf<ThemeSpec?>(null) }
     var banning by remember { mutableStateOf(false) }
-    picked?.let { s -> ThemeSheet(ui, s.theme, Community.themes.firstOrNull { it.n == s.n } ?: s) { picked = null } }
-    asking?.let { ThemeSheet(ui, it) { asking = null } }
 
     Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 20.dp, top = 12.dp, bottom = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Face(name, 76)
@@ -429,7 +438,7 @@ internal fun MakerPage(ui: UiState, name: String, onBack: () -> Unit) {
         }
     }
 
-    Grid(ui, official.map { Listed(it) } + shared.map { Listed(it.theme, it) }, null) { if (it.shared != null) picked = it.shared else asking = it.theme }
+    Grid(ui, official.map { Listed(it) } + shared.map { Listed(it.theme, it) }, null, onTheme)
     if (shared.isEmpty() && official.isEmpty()) Hint(if (you) "Nothing here yet. Share one from Make your own." else "Nothing shared yet.")
 
     if (banning) {
@@ -449,6 +458,125 @@ internal fun MakerPage(ui: UiState, name: String, onBack: () -> Unit) {
     }
 }
 
+/**
+ * A theme's own page: pictures of all it changes, what it says about itself, its stars, and what
+ * else its maker made. ([ThemeApply] is at the bottom, over it.)
+ */
+@Composable
+internal fun ThemePage(ui: UiState, listed: Listed, onTheme: (Listed) -> Unit, onMaker: (String) -> Unit, onBack: () -> Unit) {
+    val p = LocalPalette.current
+    val theme = listed.theme
+    // By its number, so its stars stay up to date while you look at it.
+    val shared = listed.shared?.let { s -> Community.themes.firstOrNull { it.n == s.n } ?: s }
+    if (shared != null) LaunchedEffect(shared.n) { Community.picture(shared.theme) }
+    val official = shared == null && isOfficial(theme)
+    ThemePictures(ui, theme)
+    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 22.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(theme?.name ?: "SonderWeb", color = p.text, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false))
+                if (official) Verified(20)
+            }
+            if (shared != null) Average(shared, Modifier.padding(start = 12.dp))
+        }
+        val words = if (theme == null) "The browser's own look." else theme.about
+        if (words.isNotEmpty()) Text(words, color = p.mute, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 6.dp))
+        Tags(theme)
+        if (shared != null) SharedActions(ui, shared, onBack)
+    }
+    // (A theme of your own has no maker's page.)
+    val by = if (shared != null) Community.nameOf(shared.by) else if (official) SonderThemes.AUTHOR else return
+    val works = Community.of(by).map { Listed(it.theme, it) } + if (by == SonderThemes.AUTHOR) SonderThemes.all.map { Listed(it) } else emptyList()
+    Row(
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { onMaker(by) }.padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Face(by, 48)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(by, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (works.size == 1) "1 theme" else "${works.size} themes", color = p.faint, fontSize = 13.sp)
+        }
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = p.mute, modifier = Modifier.size(24.dp))
+    }
+    val more = works.filter { if (shared != null) it.shared?.n != shared.n else it.shared != null || it.theme?.id != theme?.id }
+    if (more.isNotEmpty()) {
+        LazyRow(
+            Modifier.fillMaxWidth().padding(top = 12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(more, key = { it.shared?.n ?: it.theme?.id ?: "own" }) { t ->
+                t.shared?.let { s -> LaunchedEffect(s.n) { Community.picture(s.theme) } }
+                Phone(108.dp, 14.dp, t.theme?.name ?: "SonderWeb", { onTheme(t) }) { ThemePicture(ui, t.theme, Modifier.fillMaxWidth()) }
+            }
+        }
+    }
+}
+
+/** A picture with a phone's rounded edge. Nothing in it reacts; all of it is [onClick]. */
+@Composable
+private fun Phone(wide: Dp, corner: Dp, label: String, onClick: (() -> Unit)? = null, picture: @Composable () -> Unit) {
+    val p = LocalPalette.current
+    val shape = RoundedCornerShape(corner)
+    Box(Modifier.width(wide).clip(shape).border(1.dp, p.line, shape)) {
+        // (Read out as one thing, not as all the words drawn in it.)
+        Box(Modifier.clearAndSetSemantics { contentDescription = label }) { picture() }
+        Box(Modifier.matchParentSize().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier.clickable(interactionSource = null, indication = null) { }))
+    }
+}
+
+/** All that a theme changes, side by side: swipe through them. */
+@Composable
+private fun ThemePictures(ui: UiState, theme: ThemeSpec?) {
+    val dark = AppTheme.dark
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        val wide = (maxWidth * 0.54f).coerceAtMost(260.dp)
+        val look = remember(theme, dark) { theme?.shown(dark) }
+        if (theme == null || look == null) {
+            Box(Modifier.padding(start = 16.dp)) { Phone(wide, 22.dp, "Start page") { ThemePicture(ui, null, Modifier.fillMaxWidth()) } }
+            return@BoxWithConstraints
+        }
+        val state = rememberLazyListState()
+        // Another theme's pictures start at the first again.
+        LaunchedEffect(theme) { state.scrollToItem(0) }
+        LazyRow(
+            state = state,
+            flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item { Phone(wide, 22.dp, "Start page") { ThemePicture(ui, theme, Modifier.fillMaxWidth()) } }
+            item { Phone(wide, 22.dp, "Menu") { ThemePicture(ui, theme, Modifier.fillMaxWidth()) { MenuPicture(look) } } }
+            item { Phone(wide, 22.dp, "Tab list") { ThemePicture(ui, theme, Modifier.fillMaxWidth()) { TabsPicture(ui, look, full = true) } } }
+            item {
+                Phone(wide, 22.dp, "Search page") {
+                    // The page as it is in the browser: between the theme's bars.
+                    ThemePicture(ui, theme, Modifier.fillMaxWidth(), page = {
+                        Box(
+                            Modifier.fillMaxSize().background(Color(theme.searchColors(dark).bg))
+                                .padding(start = look.room(Edge.LEFT), end = look.room(Edge.RIGHT), top = look.room(Edge.TOP), bottom = look.room(Edge.BOTTOM)),
+                        ) { SearchPicture(theme, dark, full = true) }
+                    })
+                }
+            }
+            item { Phone(wide, 22.dp, "Settings") { ThemePicture(ui, theme, Modifier.fillMaxWidth()) { SettingsPicture(look, full = true) } } }
+            item { Phone(wide, 22.dp, "Search widget") { ThemePicture(ui, theme, Modifier.fillMaxWidth()) { WidgetPicture(look) } } }
+        }
+    }
+}
+
+/** What kind of theme it is, in a few words. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Tags(theme: ThemeSpec?) {
+    val p = LocalPalette.current
+    val tags = remember(theme) { ThemeFilter.entries.filter { it != ThemeFilter.OFFICIAL && it != ThemeFilter.LIKED && it.fits(theme, false, 0f) } }
+    FlowRow(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tags.forEach { Text(it.label, color = p.mute, fontSize = 13.sp, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(p.field).padding(horizontal = 11.dp, vertical = 7.dp)) }
+    }
+}
+
 @Composable
 private fun Word(label: String, color: Color, onClick: () -> Unit) {
     Text(
@@ -460,7 +588,7 @@ private fun Word(label: String, color: Color, onClick: () -> Unit) {
     )
 }
 
-/** On a shared theme's sheet: its stars, yours to give, and what else you can do with it. */
+/** On a shared theme's page: the stars you give it, and what else you can do with it. */
 @Composable
 internal fun SharedActions(ui: UiState, t: SharedTheme, onDone: () -> Unit) {
     val p = LocalPalette.current
@@ -470,7 +598,6 @@ internal fun SharedActions(ui: UiState, t: SharedTheme, onDone: () -> Unit) {
     var sure by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
     val signed: (() -> Unit) -> Unit = { if (Community.me != null) it() else after = it }
 
-    Average(t, Modifier.padding(top = 10.dp))
     if (!yours) {
         val given = Community.mine[t.n] ?: 0
         Row(Modifier.padding(top = 6.dp).offset(x = (-8).dp)) {

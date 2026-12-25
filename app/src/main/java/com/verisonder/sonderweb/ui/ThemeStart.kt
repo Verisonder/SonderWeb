@@ -122,7 +122,7 @@ private fun clearDigits(text: String, look: ThemeSpec): AnnotatedString = buildA
 }
 
 /** The space a theme's strip takes on [edge], with its margins. */
-private fun ThemeSpec.room(edge: Edge): Dp {
+internal fun ThemeSpec.room(edge: Edge): Dp {
     val s = strips.firstOrNull { it.edge == edge } ?: return 0.dp
     return (s.height + if (s.floating) 2 * minOf(s.margin, 12) else 0).dp
 }

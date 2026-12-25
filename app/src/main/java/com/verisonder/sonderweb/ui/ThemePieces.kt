@@ -32,10 +32,11 @@ import com.verisonder.sonderweb.core.Shade
 import com.verisonder.sonderweb.core.ThemeSpec
 import com.verisonder.sonderweb.core.searchColors
 
-/** Parts of a theme that can't be shown for real in a picture, sketched in its colours and shapes. */
+/** Parts of a theme that can't be shown for real in a picture, sketched in its colours and shapes.
+ *  Full ones are for a picture as high as a phone. */
 
 @Composable
-internal fun BoxScope.SearchPicture(theme: ThemeSpec, dark: Boolean) {
+internal fun BoxScope.SearchPicture(theme: ThemeSpec, dark: Boolean, full: Boolean = false) {
     val c = theme.searchColors(dark)
     val s = theme.surface
     val line = Color(c.line)
@@ -49,7 +50,8 @@ internal fun BoxScope.SearchPicture(theme: ThemeSpec, dark: Boolean) {
         Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             listOf("All", "Images", "Videos", "News").forEachIndexed { i, t -> Text(t, color = Color(if (i == 0) c.accent else c.mute), fontSize = 14.sp, fontWeight = FontWeight.Medium) }
         }
-        listOf("Sonder", "The meaning of sonder", "Everyone has a story").forEachIndexed { i, t ->
+        val found = listOf("Sonder", "The meaning of sonder", "Everyone has a story", "Words like sonder", "Where the word comes from", "Sonder in a sentence")
+        found.take(if (full) 6 else 3).forEachIndexed { i, t ->
             Column(
                 Modifier
                     .padding(bottom = if (look == ResultStyle.LINES) 0.dp else 12.dp)
@@ -73,9 +75,9 @@ internal fun BoxScope.SearchPicture(theme: ThemeSpec, dark: Boolean) {
 }
 
 @Composable
-internal fun BoxScope.SettingsPicture(look: ThemeSpec) {
+internal fun BoxScope.SettingsPicture(look: ThemeSpec, full: Boolean = false) {
     val p = LocalPalette.current
-    val names = listOf("Appearance", "Start page", "Search", "Privacy", "Tabs", "Profiles")
+    val names = listOf("Appearance", "Start page", "Search", "Privacy", "Tabs", "Profiles", "Extensions", "Widget", "Default browser", "About").take(if (full) 10 else 6)
     val low = look.settings.low
     val corner = look.surface.corner.coerceAtMost(28).dp
     val flat = look.surface.copy(fill = Fill.SOLID)
@@ -84,7 +86,7 @@ internal fun BoxScope.SettingsPicture(look: ThemeSpec) {
         Column(Modifier.weight(1f).wrapContentHeight(if (low) Alignment.Bottom else Alignment.Top, unbounded = true)) {
             when (look.settings.style) {
                 SettingsStyle.LIST -> Column(Modifier.fillMaxWidth().surface(flat, corner, p.field, p.line)) {
-                    names.take(5).forEach { Text(it, color = p.text, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 13.dp)) }
+                    names.take(if (full) 10 else 5).forEach { Text(it, color = p.text, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 13.dp)) }
                 }
                 SettingsStyle.TILES -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     names.chunked(look.settings.columns).forEach { row ->
@@ -94,7 +96,7 @@ internal fun BoxScope.SettingsPicture(look: ThemeSpec) {
                         }
                     }
                 }
-                SettingsStyle.WORDS -> names.take(5).forEach { Text(it, color = p.text, fontSize = 25.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 6.dp)) }
+                SettingsStyle.WORDS -> names.take(if (full) 10 else 5).forEach { Text(it, color = p.text, fontSize = 25.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 6.dp)) }
             }
         }
         if (low) {

@@ -124,6 +124,8 @@ private enum class Page(val title: String) {
     Themes("Community themes"),
     /** Someone's page: what they shared. Its title is their name. */
     Maker("Maker"),
+    /** One theme: pictures of it, its stars, its maker. */
+    Theme("Theme"),
     Make("Make your own"),
     Options("Browser options"),
     Tabs("Tabs"),
@@ -135,10 +137,14 @@ private enum class Page(val title: String) {
     val parent: Page? get() = when (this) {
         Themes, Make -> Look
         Options -> Make
-        Maker -> Themes
+        Maker, Theme -> Themes
         else -> null
     }
 }
+
+/** Where you are in Settings: also whose page or which theme, so the one you leave stays as it was
+ *  while the next comes in. [depth]: how far in. */
+private data class Spot(val page: Page?, val theme: Listed?, val maker: String, val depth: Int)
 
 /** Every setting by name, so the search box can find it. */
 /** On Settings › Start page only with SonderWeb's own start page. */
@@ -257,25 +263,53 @@ fun SettingsScreen(ui: UiState) {
     // So does the list of themes, while you're on someone's page.
     val themesScroll = rememberScrollState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val titleOf: (Page?) -> String = { if (it == Page.Maker) ui.maker else it?.title ?: "Settings" }
+    var theme by remember { mutableStateOf<Listed?>(null) }
+    // Makers and themes open from one another: back goes the way you came.
+    val trail = remember { androidx.compose.runtime.mutableStateListOf<Triple<Page?, Listed?, String>>() }
     val openMaker: (String) -> Unit = {
+        trail += Triple(page, theme, ui.maker)
         ui.maker = it
         page = Page.Maker
     }
+    val openTheme: (Listed) -> Unit = {
+        trail += Triple(page, theme, ui.maker)
+        theme = it
+        page = Page.Theme
+    }
+    val up = {
+        val from = if (page == Page.Maker || page == Page.Theme) trail.removeLastOrNull() else null
+        if (from != null) {
+            // (Kept while its page goes away.)
+            theme = from.second ?: theme
+            ui.maker = from.third
+            page = from.first
+        } else {
+            page = page?.parent
+        }
+    }
+    val titleOf: (Page?) -> String = {
+        when (it) {
+            Page.Maker -> ui.maker
+            Page.Theme -> theme?.theme?.name ?: "SonderWeb"
+            else -> it?.title ?: "Settings"
+        }
+    }
 
-    BackHandler(enabled = page != null) { page = page?.parent }
+    BackHandler(enabled = page != null) { up() }
 
     // Private tabs keep their own look, here too.
     val look = if (Browser.current?.isPrivate == true) null else AppTheme.of(ThemePart.SETTINGS)
     val low = look?.settings?.low == true
-    val back = { if (page != null) page = page?.parent else close() }
+    val back = { if (page != null) up() else close() }
+    // A theme's page has its name under its pictures.
+    val topTitle = if (page == Page.Theme) "" else titleOf(page)
 
     CompositionLocalProvider(LocalSettingsLook provides look) {
     Box(Modifier.fillMaxSize().background(p.bg)) {
     if (look != null) ThemeSettingsArt(look)
     Column(Modifier.fillMaxSize()) {
         if (look != null && !low) {
-            ThemeSettingsTop(look, titleOf(page), onBack = back, onClose = close)
+            ThemeSettingsTop(look, topTitle, onBack = back, onClose = close)
         } else if (look == null) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
@@ -286,7 +320,7 @@ fun SettingsScreen(ui: UiState) {
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    titleOf(page),
+                    topTitle,
                     color = p.text,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Medium,
@@ -299,26 +333,33 @@ fun SettingsScreen(ui: UiState) {
         }
 
         AnimatedContent(
-            targetState = page,
+            targetState = Spot(
+                page,
+                theme.takeIf { page == Page.Theme },
+                if (page == Page.Maker) ui.maker else "",
+                trail.size * 10 + generateSequence(page) { it.parent }.count(),
+            ),
             transitionSpec = {
                 // Deeper: new page comes in from the right; back: the list returns from the left.
-                fun depth(at: Page?) = generateSequence(at) { it.parent }.count()
-                val forward = depth(targetState) > depth(initialState)
+                val forward = targetState.depth > initialState.depth
                 val dir = if (forward) 1 else -1
                 (slideInHorizontally(spring(dampingRatio = 0.9f, stiffness = 500f)) { it * dir / 4 } + fadeIn(tween(180)))
                     .togetherWith(slideOutHorizontally(tween(200)) { -it * dir / 6 } + fadeOut(tween(120)))
             },
             label = "settings",
-        ) { shown ->
+        ) { spot ->
+        val shown = spot.page
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(if (shown == null) mainScroll else if (shown == Page.Themes) themesScroll else rememberScrollState())
                 // The list runs on under the gesture bar and ends just above it.
                 .then(if (low) Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)) else Modifier.navigationBarsPadding())
-                .padding(bottom = if (look != null && low) look.settingsBarRoom() + 12.dp else 28.dp),
+                .padding(bottom = if (look != null && low) look.settingsBarRoom() + 12.dp else 28.dp)
+                // Clear of the buttons over it.
+                .padding(bottom = if (shown == Page.Theme) 76.dp else 0.dp),
         ) {
-            if (look != null && low) ThemeSettingsTitle(look, titleOf(shown), first = shown == null && query.isBlank())
+            if (look != null && low && shown != Page.Theme) ThemeSettingsTitle(look, if (shown == Page.Maker) spot.maker else titleOf(shown), first = shown == null && query.isBlank())
             when (shown) {
                 null -> MainPage(ui, query, { query = it }, onOpen = { page = it })
                 Page.Privacy -> PrivacyPage { clearing = true }
@@ -331,9 +372,10 @@ fun SettingsScreen(ui: UiState) {
                     scope.launch { themesScroll.scrollTo(0) }
                     page = Page.Themes
                 }, onMake = { page = Page.Make })
-                Page.Themes -> ThemesPage(ui, onMaker = openMaker)
-                Page.Maker -> MakerPage(ui, ui.maker, onBack = { page = Page.Themes })
-                Page.Make -> MyThemesPage(ui, onOptions = { page = Page.Options })
+                Page.Themes -> ThemesPage(ui, onMaker = openMaker, onTheme = openTheme)
+                Page.Maker -> MakerPage(ui, spot.maker, onTheme = openTheme, onBack = up)
+                Page.Theme -> spot.theme?.let { ThemePage(ui, it, onTheme = openTheme, onMaker = openMaker, onBack = up) }
+                Page.Make -> MyThemesPage(ui, onTheme = openTheme, onOptions = { page = Page.Options })
                 Page.Options -> OptionsPage(ui)
                 Page.Tabs -> TabsPage()
                 Page.Profiles -> ProfilesPage()
@@ -341,6 +383,9 @@ fun SettingsScreen(ui: UiState) {
             }
         }
         }
+    }
+    AnimatedVisibility(page == Page.Theme, Modifier.align(Alignment.BottomCenter), enter = fadeIn(tween(200)), exit = fadeOut(tween(120))) {
+        ThemeApply(ui, theme?.theme, if (look != null && low) look.settingsBarRoom() else 0.dp, Modifier)
     }
     if (look != null && low) ThemeSettingsBar(look, page?.let(titleOf), query, { query = it }, onBack = back, onClose = close)
     }
@@ -517,7 +562,7 @@ private fun iconFor(page: Page): ImageVector = when (page) {
     Page.Shields -> Icons.Outlined.Extension
     Page.Start -> Icons.Outlined.Dashboard
     Page.Search -> Icons.Outlined.Search
-    Page.Look, Page.Themes, Page.Maker, Page.Make, Page.Options -> Icons.Outlined.Palette
+    Page.Look, Page.Themes, Page.Maker, Page.Theme, Page.Make, Page.Options -> Icons.Outlined.Palette
     Page.Tabs -> Icons.Outlined.Tab
     Page.Profiles -> Icons.Outlined.ManageAccounts
     Page.About -> Icons.Outlined.Info

@@ -736,16 +736,14 @@ private fun ThemeCard(ui: UiState, t: ThemeSpec, modifier: Modifier, onClick: ()
 
 /** Settings › Appearance › Make your own: a new theme, the ones you made, and the browser's own options. */
 @Composable
-internal fun MyThemesPage(ui: UiState, onOptions: () -> Unit) {
+internal fun MyThemesPage(ui: UiState, onTheme: (Listed) -> Unit, onOptions: () -> Unit) {
     val p = LocalPalette.current
     var starting by remember { mutableStateOf(false) }
-    var asking by remember { mutableStateOf<ThemeSpec?>(null) }
     var deleting by remember { mutableStateOf<ThemeSpec?>(null) }
     if (starting) StartSheet(ui, onDismiss = { starting = false }) {
         starting = false
         ui.draft = ThemeDraft(it.copy(id = MyThemes.newId(), name = "", author = "", credit = "", link = "", about = ""), it.name, isNew = true)
     }
-    asking?.let { ThemeSheet(ui, it) { asking = null } }
     var sharing by remember { mutableStateOf<ThemeSpec?>(null) }
     sharing?.let { ShareTheme(ui, it) { sharing = null } }
     // One that wasn't finished when the app was closed.
@@ -785,7 +783,7 @@ internal fun MyThemesPage(ui: UiState, onOptions: () -> Unit) {
                     }
                 } else {
                     Column(Modifier.weight(1f)) {
-                        ThemeCard(ui, t, Modifier.fillMaxWidth()) { asking = t }
+                        ThemeCard(ui, t, Modifier.fillMaxWidth()) { onTheme(Listed(t)) }
                         Row(Modifier.padding(top = 2.dp)) {
                             Small("Edit", p.accentInk) { ui.draft = ThemeDraft(t, t.name, isNew = false) }
                             if (com.verisonder.sonderweb.data.Community.open) Small("Share", p.accentInk) {

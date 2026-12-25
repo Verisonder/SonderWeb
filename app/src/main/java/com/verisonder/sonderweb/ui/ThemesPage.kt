@@ -1,6 +1,10 @@
 package com.verisonder.sonderweb.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.outlined.Close
@@ -172,83 +176,90 @@ private fun about(part: ThemePart, t: ThemeSpec?): String? = when (part) {
     else -> null
 }
 
-/** Asked before a theme goes on: all of it, or only the parts you tick. */
+/** The parts [theme] has on now. */
+private fun partsOn(theme: ThemeSpec?): Set<ThemePart> =
+    if (theme == null) emptySet() else AppTheme.parts.filterValues { it.id == theme.id && it.author == theme.author }.keys
+
+/** Puts [chosen] of [theme] on (null: gives them back to SonderWeb's own look). */
+private fun apply(ui: UiState, theme: ThemeSpec?, chosen: Set<ThemePart>) {
+    val name = theme?.name ?: "SonderWeb"
+    val next = if (theme == null) {
+        AppTheme.parts - chosen
+    } else {
+        // Parts it had and you unticked go back; other themes keep theirs.
+        AppTheme.parts.filterValues { it.id != theme.id || it.author != theme.author } + chosen.associateWith { theme }
+    }
+    val all = chosen.size == offered(theme).size
+    change(ui, next, if (chosen.isEmpty()) "$name is off" else if (all) "$name is on" else "Parts of $name are on")
+}
+
+/** At the bottom of a theme's page, over it: all of it, or the parts you choose. [room]: what the
+ *  theme's own bar takes there. */
+@Composable
+internal fun ThemeApply(ui: UiState, theme: ThemeSpec?, room: Dp, modifier: Modifier) {
+    val p = LocalPalette.current
+    var choosing by remember(theme) { mutableStateOf(false) }
+    val on = if (theme == null) AppTheme.parts.isEmpty() else partsOn(theme).containsAll(offered(theme))
+    DisposableEffect(room) {
+        ui.messageRoom = room + 84.dp
+        onDispose { ui.messageRoom = null }
+    }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(0f to p.bg.copy(alpha = 0f), 0.3f to p.bg))
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 12.dp + room),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (theme != null || !on) {
+            Box(Modifier.weight(1f)) { SheetAction("Choose", main = false) { choosing = true } }
+        }
+        Box(Modifier.weight(1.8f)) { SheetAction(if (on) "In use" else "Apply", main = true, enabled = !on) { apply(ui, theme, offered(theme).toSet()) } }
+    }
+    if (choosing) PartsSheet(ui, theme) { choosing = false }
+}
+
+/** Which parts of a theme go on. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ThemeSheet(ui: UiState, theme: ThemeSpec?, shared: SharedTheme? = null, onMaker: ((String) -> Unit)? = null, onDone: () -> Unit) {
+private fun PartsSheet(ui: UiState, theme: ThemeSpec?, onDone: () -> Unit) {
     val p = LocalPalette.current
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val list = remember { offered(theme) }
     // Already on: ticked are the parts it has now.
-    var ticked by remember {
-        val has = AppTheme.parts.filterValues { it.id == theme?.id && it.author == theme.author }.keys
-        mutableStateOf(if (has.isEmpty()) list.toSet() else has.toSet())
-    }
-    var choosing by remember { mutableStateOf(false) }
-    val name = theme?.name ?: "SonderWeb"
-    val apply: (Set<ThemePart>) -> Unit = { chosen ->
-        scope.launch { state.hide() }.invokeOnCompletion {
-            onDone()
-            val next = if (theme == null) {
-                AppTheme.parts - chosen
-            } else {
-                // Parts it had and you unticked go back; other themes keep theirs.
-                AppTheme.parts.filterValues { it.id != theme.id || it.author != theme.author } + chosen.associateWith { theme }
-            }
-            change(ui, next, if (chosen.isEmpty()) "$name is off" else if (chosen.size == list.size) "$name is on" else "Parts of $name are on")
-        }
-    }
+    var ticked by remember { mutableStateOf(partsOn(theme).ifEmpty { list.toSet() }) }
     ModalBottomSheet(onDismissRequest = onDone, sheetState = state, containerColor = p.bg, contentColor = p.text, dragHandle = null) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name, color = p.text, fontSize = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false))
-                if (shared == null && isOfficial(theme)) Verified(20)
-            }
-            val by = if (shared != null) Community.nameOf(shared.by) else theme?.author ?: SonderThemes.AUTHOR
-            // (A theme of your own has no page to go to.)
-            val open = onMaker?.takeIf { by.isNotEmpty() }
-            Text(
-                if (shared != null) "by $by" else byLine(theme),
-                color = if (open != null) p.accentInk else p.faint,
-                fontSize = 14.sp,
-                modifier = if (open == null) Modifier.padding(top = 2.dp) else Modifier.offset(x = (-6).dp).clip(RoundedCornerShape(8.dp))
-                    .clickable { scope.launch { state.hide() }.invokeOnCompletion { onDone(); open(by) } }.padding(horizontal = 6.dp, vertical = 5.dp),
-            )
-            val words = if (theme == null) "The browser's own look." else theme.about
-            if (words.isNotEmpty()) {
-                Text(words, color = p.text, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 10.dp))
-            }
-            if (shared != null) SharedActions(ui, shared) { scope.launch { state.hide() }.invokeOnCompletion { onDone() } }
-            AnimatedVisibility(choosing, modifier = Modifier.weight(1f, fill = false)) {
-                Column(Modifier.padding(top = 14.dp).verticalScroll(rememberScrollState())) {
-                    list.forEach { part ->
-                        val on = part in ticked
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .toggleable(on, role = Role.Checkbox) { ticked = if (it) ticked + part else ticked - part }
-                                .padding(vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(nameOf(part), color = p.text, fontSize = 16.sp)
-                                about(part, theme)?.let { Text(it, color = p.faint, fontSize = 13.sp, lineHeight = 18.sp) }
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = p.accentInk, uncheckedColor = p.mute, checkmarkColor = p.bg))
+            Text("What to apply", color = p.text, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Column(Modifier.weight(1f, fill = false).padding(top = 10.dp).verticalScroll(rememberScrollState())) {
+                list.forEach { part ->
+                    val on = part in ticked
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .toggleable(on, role = Role.Checkbox) { ticked = if (it) ticked + part else ticked - part }
+                            .padding(vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(nameOf(part), color = p.text, fontSize = 16.sp)
+                            about(part, theme)?.let { Text(it, color = p.faint, fontSize = 13.sp, lineHeight = 18.sp) }
                         }
+                        Spacer(Modifier.width(12.dp))
+                        Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = p.accentInk, uncheckedColor = p.mute, checkmarkColor = p.bg))
                     }
                 }
             }
             Spacer(Modifier.height(20.dp))
-            if (choosing) {
-                SheetAction(if (ticked.isEmpty() && theme != null) "Turn off $name" else "Apply selected", main = true, enabled = ticked.isNotEmpty() || AppTheme.parts.values.any { it.id == theme?.id }) { apply(ticked) }
-            } else {
-                SheetAction("Apply all", main = true) { apply(list.toSet()) }
-                Spacer(Modifier.height(10.dp))
-                SheetAction("Choose what to apply", main = false) { choosing = true }
+            val off = ticked.isEmpty() && theme != null
+            SheetAction(if (off) "Turn off ${theme?.name}" else "Apply", main = true, enabled = ticked.isNotEmpty() || partsOn(theme).isNotEmpty()) {
+                scope.launch { state.hide() }.invokeOnCompletion {
+                    onDone()
+                    apply(ui, theme, ticked)
+                }
             }
         }
     }
@@ -530,18 +541,9 @@ private fun BigCard(title: String, sub: String, onClick: () -> Unit, picture: @C
 
 /** Settings › Appearance › Community themes: tap one, then all of it or only some parts. */
 @Composable
-internal fun ThemesPage(ui: UiState, onMaker: (String) -> Unit) {
-    val p = LocalPalette.current
-    // The one you tapped; [null] inside is SonderWeb's own look.
-    var asking by remember { mutableStateOf<List<ThemeSpec?>>(emptyList()) }
-    asking.forEach { ThemeSheet(ui, it, onMaker = onMaker) { asking = emptyList() } }
-    // By its number, so its stars stay up to date while you look at it.
-    var shared by remember { mutableStateOf<SharedTheme?>(null) }
-    shared?.let { s -> ThemeSheet(ui, s.theme, Community.themes.firstOrNull { it.n == s.n } ?: s, onMaker) { shared = null } }
+internal fun ThemesPage(ui: UiState, onMaker: (String) -> Unit, onTheme: (Listed) -> Unit) {
     YourRow(ui, onMaker)
-    AllThemes(ui, onMaker) { t ->
-        if (t.shared != null) shared = t.shared else if (t.theme != null || AppTheme.parts.isNotEmpty()) asking = listOf(t.theme)
-    }
+    AllThemes(ui, onMaker, onTheme)
     Hint("Private tabs always keep their own look.")
 }
 
@@ -570,6 +572,8 @@ internal fun ThemePicture(
     dark: Boolean = AppTheme.dark,
     /** How high the phone in it is, in dp: a lower one for a wide picture. */
     high: Float = PHONE_H,
+    /** Another page than the start page, behind the bar. */
+    page: (@Composable BoxScope.() -> Unit)? = null,
     over: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val prefs = Browser.prefs
@@ -587,7 +591,7 @@ internal fun ThemePicture(
                 // (The phone in the picture has no gesture bar or camera hole.)
                 Box(Modifier.fillMaxSize().background(palette.bg).consumeWindowInsets(WindowInsets.safeDrawing)) {
                     val tab = Browser.tabs.firstOrNull { !it.isPrivate }
-                    if (start != null) ThemeStart(ui, null, start, bar, small = true, icons = icons) else if (tab != null) StartPage(ui, preview = tab, theme = null, icons = icons)
+                    if (page != null) page() else if (start != null) ThemeStart(ui, null, start, bar, small = true, icons = icons) else if (tab != null) StartPage(ui, preview = tab, theme = null, icons = icons)
                     if (bar != null) {
                         var barPx by remember(bar.id) { mutableIntStateOf(0) }
                         val main = bar.mainStrip

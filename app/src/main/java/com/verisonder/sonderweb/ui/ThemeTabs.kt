@@ -246,7 +246,7 @@ private fun Stacked(tab: Tab, look: ThemeSpec, on: Boolean, accent: Color, last:
 
 /** The tab list in a picture of a theme: made-up pages, the theme's own buttons. */
 @Composable
-internal fun BoxScope.TabsPicture(ui: UiState, look: ThemeSpec) {
+internal fun BoxScope.TabsPicture(ui: UiState, look: ThemeSpec, full: Boolean = false) {
     val p = LocalPalette.current
     val t = look.tabs
     val names = listOf("News", "Weather", "Recipes", "Music", "Maps", "Travel")
@@ -257,7 +257,7 @@ internal fun BoxScope.TabsPicture(ui: UiState, look: ThemeSpec) {
             Modifier.weight(1f).fillMaxWidth().clipToBounds().wrapContentHeight(if (t.fromBottom) Alignment.Bottom else Alignment.Top, unbounded = true).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(if (t.style == TabsStyle.STACK) (-18).dp else gap),
         ) {
-            names.take(if (columns == 1) 4 else columns * 2).chunked(columns).forEachIndexed { r, row ->
+            names.take(if (full) 6 else if (columns == 1) 4 else columns * 2).chunked(columns).forEachIndexed { r, row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                     row.forEachIndexed { i, n ->
                         val on = r == 0 && i == 0
