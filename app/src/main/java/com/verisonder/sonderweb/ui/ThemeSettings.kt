@@ -75,6 +75,7 @@ import com.verisonder.sonderweb.core.Fill
 import com.verisonder.sonderweb.core.SettingsStyle
 import com.verisonder.sonderweb.core.Shade
 import com.verisonder.sonderweb.core.StartArt
+import com.verisonder.sonderweb.core.ThemeFont
 import com.verisonder.sonderweb.core.ThemeIcons
 import com.verisonder.sonderweb.core.ThemeSpec
 
@@ -275,6 +276,19 @@ internal fun BoxScope.ThemeSettingsBar(look: ThemeSpec, title: String?, query: S
                 Box(Modifier.size(h).surface(look.surface, corner, whole.bar, whole.line)) { Key(look, BarItem.RELOAD, "Close", h, onClose) }
             }
             Box(Modifier.size(h).surface(look.surface, corner, whole.bar, whole.line)) { Key(look, BarItem.BACK, "Back", h, onBack) }
+        } else if (look.apart) {
+            // Round buttons on both sides of a pill, like the bar.
+            CompositionLocalProvider(LocalPalette provides whole.on(s.color)) {
+                val p = LocalPalette.current
+                Box(Modifier.size(h).surface(look.surface, corner, p.bar, p.line)) { Key(look, BarItem.BACK, "Back", h, onBack) }
+                Row(
+                    Modifier.weight(1f).height(h).surface(look.surface, corner, p.bar, p.line).then(still).padding(start = 22.dp, end = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { middle(Modifier.weight(1f)) }
+                if (title != null) {
+                    Box(Modifier.size(h).surface(look.surface, corner, p.bar, p.line)) { Key(look, BarItem.RELOAD, "Close", h, onClose) }
+                }
+            }
         } else {
             CompositionLocalProvider(LocalPalette provides whole.on(s.color)) {
                 val p = LocalPalette.current
@@ -373,9 +387,10 @@ private fun Words(look: ThemeSpec, entries: List<SettingsEntry>) {
                 Text(
                     e.now ?: e.title,
                     color = if (e.lit) p.accentInk else p.text,
-                    fontSize = 31.sp,
+                    // (Dot letters are all equally wide: a little smaller, the longest name still fits.)
+                    fontSize = if (look.font == ThemeFont.DOTS) 28.sp else 31.sp,
                     lineHeight = 38.sp,
-                    letterSpacing = (-0.5).sp,
+                    letterSpacing = if (look.font == ThemeFont.DOTS) 0.sp else (-0.5).sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

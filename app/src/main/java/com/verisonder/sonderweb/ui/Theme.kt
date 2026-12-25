@@ -123,6 +123,14 @@ private val Bricolage = FontFamily(
     Font(R.font.theme_bricolage_bold, FontWeight.Bold),
 )
 
+// Dots only for what's big (all bold text in themes is): small, they can't be read.
+private val Dots = FontFamily(
+    Font(R.font.theme_grotesk_regular, FontWeight.Normal),
+    Font(R.font.theme_grotesk_medium, FontWeight.Medium),
+    Font(R.font.theme_grotesk_medium, FontWeight.SemiBold),
+    Font(R.font.theme_dots, FontWeight.Bold),
+)
+
 /** The font of the app's own screens: the theme's, else Inter or the phone's font (see [AppFont]). */
 val Inter: FontFamily get() = fontOf(AppTheme.of(ThemePart.FONT))
 
@@ -133,6 +141,7 @@ fun fontOf(theme: ThemeSpec?): FontFamily = when (theme?.font) {
     ThemeFont.MANROPE -> Manrope
     ThemeFont.PIXEL -> Pixelify
     ThemeFont.BRICOLAGE -> Bricolage
+    ThemeFont.DOTS -> Dots
     null -> if (AppFont.phone) FontFamily.Default else InterFonts
 }
 

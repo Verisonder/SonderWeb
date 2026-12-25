@@ -48,6 +48,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -84,6 +86,9 @@ import kotlinx.coroutines.delay
 
 /** The pixel theme's digits: in its letters a 5 looks like an S. */
 private val PixelDigits = FontFamily(Font(R.font.clock_silkscreen))
+
+/** The dot theme's clock: its colon is two plain dots. */
+private val DotDigits = FontFamily(Font(R.font.clock_dot))
 
 /** [text] with its numbers in digits that can be told apart (see [PixelDigits]). */
 private fun clearDigits(text: String, look: ThemeSpec): AnnotatedString = buildAnnotatedString {
@@ -175,15 +180,20 @@ internal fun ThemeStart(ui: UiState, tab: Tab?, look: ThemeSpec, bar: ThemeSpec?
         ) {
             val low = look.start.sitesLow
             val window = look.start.clock == ClockStyle.WINDOW
+            val wide = look.start.clock == ClockStyle.WIDE
             look.start.blocks.forEach { block ->
                 when (block) {
                     StartBlock.CLOCK -> if (prefs.showClock) {
                         Clock(time, date.takeIf { window && StartBlock.DATE in look.start.blocks }, look)
-                        Spacer(Modifier.height(if (window) 30.dp else 10.dp))
+                        Spacer(Modifier.height(if (window) 30.dp else if (wide) 6.dp else 10.dp))
                     }
                     // In the clock's window already.
                     StartBlock.DATE -> if (prefs.showClock && !window) {
-                        Text(clearDigits(date, look), color = p.text, fontSize = 17.sp)
+                        if (wide) {
+                            Text(date.uppercase(), color = p.mute, fontSize = 14.sp, letterSpacing = 1.5.sp)
+                        } else {
+                            Text(clearDigits(date, look), color = p.text, fontSize = 17.sp)
+                        }
                         Spacer(Modifier.height(30.dp))
                     }
                     StartBlock.SEARCH -> {
@@ -262,6 +272,25 @@ private fun Clock(time: String, date: String?, look: ThemeSpec) {
             letterSpacing = (-6).sp,
             maxLines = 2,
         )
+        ClockStyle.WIDE -> BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val font = if (look.font == ThemeFont.DOTS) DotDigits else null
+            // As big as fits: how wide the time is, in letter heights (the dot font's colon is half a digit).
+            val wide = if (font != null) (time.length - 0.4f) * 0.56f else time.length * 0.6f
+            val size = with(LocalDensity.current) { (maxWidth / wide).coerceAtMost(150.dp).toSp() }
+            Text(
+                buildAnnotatedString {
+                    time.forEach { c -> if (c == ':') withStyle(SpanStyle(color = p.accent)) { append(c) } else append(c) }
+                },
+                color = p.text,
+                fontSize = size,
+                lineHeight = size,
+                fontFamily = font,
+                fontWeight = if (font == null) FontWeight.Bold else null,
+                letterSpacing = size * -0.045f,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
         ClockStyle.WINDOW -> Column(Modifier.fillMaxWidth().surface(look.surface, look.surface.corner.dp, p.card, p.line)) {
             Text("Clock", color = p.bg, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().background(p.line).padding(horizontal = 14.dp, vertical = 7.dp))
             Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -368,6 +397,21 @@ internal fun ThemeArt(look: ThemeSpec, modifier: Modifier, sun: Boolean, moves: 
                     }
                     y++
                 }
+            }
+            StartArt.DOTS -> {
+                val gap = 14.dp.toPx()
+                val dots = buildList {
+                    var y = gap / 2
+                    while (y < h) {
+                        var x = gap / 2
+                        while (x < w) {
+                            add(Offset(x, y))
+                            x += gap
+                        }
+                        y += gap
+                    }
+                }
+                drawPoints(dots, PointMode.Points, c, strokeWidth = 2.6.dp.toPx(), cap = StrokeCap.Round)
             }
             StartArt.DISC -> drawCircle(c, radius = 215.dp.toPx(), center = Offset(65.dp.toPx(), 85.dp.toPx()))
             StartArt.WAVES -> {

@@ -29,6 +29,9 @@ data class ThemeSpec(
     /** Its colours the other way round: light for a dark theme, dark for a light one (see [shown]). */
     val other: OtherColors? = null,
 ) {
+    /** The buttons beside the address each stand alone, as round ones. */
+    val apart: Boolean get() = mainStrip.floating && mainStrip.pieces.any { it.size == 1 && BarItem.ADDRESS !in it }
+
     /** The theme in its [dark] or light colours, if it has both; else as it is. */
     fun shown(dark: Boolean): ThemeSpec {
         val o = other
@@ -78,7 +81,8 @@ data class ThemeColors(
     val onAccent: Int,
 )
 
-enum class ThemeFont { INTER, PHONE, MANROPE, PIXEL, BRICOLAGE }
+/** DOTS: big text in dot letters, the rest in plain ones. */
+enum class ThemeFont { INTER, PHONE, MANROPE, PIXEL, BRICOLAGE, DOTS }
 enum class ThemeIcons { SONDER, LINE, PIXEL, BOLD }
 enum class Shade { NONE, SOFT, HARD }
 enum class Fill { SOLID, GLASS }
@@ -144,9 +148,10 @@ data class TabsSpec(
 )
 
 enum class StartBlock { CLOCK, DATE, SITES, SEARCH, RECENT }
-enum class ClockStyle { LINE, STACKED, WINDOW }
+/** WIDE: as wide as the screen, its colon in the accent colour. */
+enum class ClockStyle { LINE, STACKED, WINDOW, WIDE }
 enum class SitesStyle { TILES, WORDS }
-enum class StartArt { NONE, WAVES, CHECKS, DISC }
+enum class StartArt { NONE, WAVES, CHECKS, DISC, DOTS }
 
 data class StartSpec(
     val blocks: List<StartBlock> = listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SEARCH, StartBlock.SITES),

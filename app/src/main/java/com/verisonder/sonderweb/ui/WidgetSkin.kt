@@ -37,7 +37,7 @@ internal class WidgetSkin(private val t: ThemeSpec, context: Context) {
         // Every button a key of its own, with a hard shadow.
         t.surface.shade == Shade.HARD -> Shape.KEYS
         // A pill for the address: the buttons are round, beside it.
-        bar.wrap -> Shape.ROUND
+        bar.wrap || t.apart -> Shape.ROUND
         bar.pieces.size > 1 -> Shape.TWO
         else -> Shape.ONE
     }
@@ -113,7 +113,7 @@ internal class WidgetSkin(private val t: ThemeSpec, context: Context) {
         // On the left it sits inside the search part, as a plain icon.
         val own = !left && (build == Shape.KEYS || build == Shape.ROUND)
         val v = RemoteViews(context.packageName, if (own) R.layout.widget_theme_key else R.layout.widget_theme_icon)
-        val lit = own && build == Shape.KEYS && first
+        val lit = own && first && (build == Shape.KEYS || t.apart)
         if (own) box(v, KEY, { if (lit) it.c.accent else it.c.bar }, ::dp)
         v.setImageViewResource(R.id.widget_app_frame, icon(voice))
         v.tint(R.id.widget_app_frame) { if (left) it.ink else if (lit) it.c.onAccent else it.c.text }
@@ -184,13 +184,14 @@ internal class WidgetSkin(private val t: ThemeSpec, context: Context) {
             ThemeFont.MANROPE -> R.font.theme_manrope_bold
             ThemeFont.PIXEL -> R.font.theme_pixelify_regular
             ThemeFont.BRICOLAGE -> R.font.theme_bricolage_bold
+            ThemeFont.DOTS -> R.font.theme_dots
             ThemeFont.PHONE -> 0
         }
         val metrics = context.resources.displayMetrics
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             // As the phone's text size has it, up to what the box has room for.
-            textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 17f, metrics).coerceAtMost(26 * metrics.density)
+            textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, if (t.font == ThemeFont.DOTS) 21f else 17f, metrics).coerceAtMost(26 * metrics.density)
             typeface = (if (font == 0) null else runCatching { ResourcesCompat.getFont(context, font) }.getOrNull()) ?: Typeface.DEFAULT_BOLD
         }
         val f = paint.fontMetrics

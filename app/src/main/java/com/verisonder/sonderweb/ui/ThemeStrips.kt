@@ -347,18 +347,20 @@ fun ThemeStrip(ui: UiState, tab: Tab?, look: ThemeSpec, s: StripSpec) {
                     val wide = pieces.any { BarItem.ADDRESS in it }
                     pieces.forEach { piece ->
                         val grows = if (wide) BarItem.ADDRESS in piece else !s.wrap
+                        // A button on its own is as wide as it's high.
+                        val alone = wide && piece.size == 1 && !grows
                         Box(
-                            (if (grows && (find || !pill)) Modifier.weight(1f) else Modifier)
+                            (if (grows && (find || !pill)) Modifier.weight(1f) else if (alone) Modifier.width(s.height.dp) else Modifier)
                                 .height(s.height.dp)
                                 .surface(look.surface, s.corner.dp, p.bar, p.line),
                         ) {
                             Row(
-                                (if (grows && (find || !pill)) Modifier.fillMaxWidth() else Modifier)
+                                (if (alone || (grows && (find || !pill))) Modifier.fillMaxWidth() else Modifier)
                                     .height(s.height.dp)
-                                    .padding(horizontal = 6.dp),
+                                    .padding(horizontal = if (alone) 0.dp else 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                if (find && tab != null) FindBar(ui, tab) else Items(piece, ui, tab, look, s, pill, even = grows && !wide)
+                                if (find && tab != null) FindBar(ui, tab) else Items(piece, ui, tab, look, s, pill, even = alone || (grows && !wide))
                             }
                             if (main && BarItem.ADDRESS in piece) StripLoad(ui, tab, top, s.corner.dp, p.accent)
                         }
@@ -436,7 +438,8 @@ private fun StripAddress(ui: UiState, tab: Tab?, look: ThemeSpec, s: StripSpec, 
             top,
             height = (s.height - 14).coerceIn(38, 60).dp,
             shape = shape,
-            color = if (look.surface.fill == Fill.GLASS && s.floating) Color.Transparent else p.field,
+            // Glass, and an address in a pill of its own, need no field inside.
+            color = if (s.floating && (look.surface.fill == Fill.GLASS || look.apart)) Color.Transparent else p.field,
             wrap = pill,
             shield = maxWidth >= 190.dp,
             // In pixel letters a 5 looks like an S: an address has to be told apart exactly.

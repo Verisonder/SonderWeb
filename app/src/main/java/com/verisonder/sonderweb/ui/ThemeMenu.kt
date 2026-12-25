@@ -337,12 +337,33 @@ private fun Tiles(tiles: List<MenuOption>, look: ThemeSpec) {
     val named = look.menu.tileLabels
     val hard = look.surface.shade == Shade.HARD
     val columns = look.menu.columns
+    // Two to a row: icon and name side by side, the icon in a circle.
+    val wide = named && columns == 2 && !hard
     val gap = if (hard) 16.dp else 10.dp
     Column(Modifier.padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(gap)) {
         tiles.chunked(columns).forEach { line ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 line.forEach { o ->
                     val ink = if (o.on) p.onAccent else p.text
+                    if (wide) {
+                        Row(
+                            Modifier
+                                .weight(1f)
+                                .height(80.dp)
+                                .surface(look.surface.copy(shade = Shade.NONE), if (look.surface.corner >= 28) 40.dp else look.surface.corner.dp, if (o.on) p.accent else p.field, p.line)
+                                .clickable(onClick = o.onClick)
+                                .padding(start = 14.dp, end = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier.size(50.dp).clip(RoundedCornerShape(25.dp)).background(if (o.on) p.onAccent.copy(alpha = 0.18f) else p.bg),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(menuIcon(o, look.icons), null, tint = ink, modifier = Modifier.size(24.dp)) }
+                            Spacer(Modifier.width(12.dp))
+                            Text(short(o), color = ink, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        return@forEach
+                    }
                     Column(
                         Modifier
                             .weight(1f)

@@ -127,7 +127,41 @@ object SonderThemes {
         ),
     )
 
-    val all = listOf(Thumbline, ThumblineGlass, Cartridge, Sidecar)
+    /** Black, white and one red: dot letters, round buttons, a grid of faint dots. */
+    val Null = ThemeSpec(
+        id = "null",
+        name = "Null",
+        author = AUTHOR,
+        about = "Black, white, one red, and everything big in dots.",
+        colors = ThemeColors(
+            dark = true, bg = rgb(0x000000), bar = rgb(0x111111), field = rgb(0x1B1B1B), card = rgb(0x131313),
+            line = rgb(0x333333), text = rgb(0xFFFFFF), mute = rgb(0xA0A0A0), accent = rgb(0xDE2A31), onAccent = rgb(0xFFFFFF),
+        ),
+        surface = SurfaceSpec(corner = 30, border = 1, shade = Shade.NONE),
+        font = ThemeFont.DOTS,
+        icons = ThemeIcons.LINE,
+        strips = listOf(StripSpec(Edge.BOTTOM, listOf(listOf(TABS), listOf(ADDRESS), listOf(MENU)), floating = true, margin = 14, height = 58, corner = 29)),
+        menu = MenuSpec(
+            style = MenuStyle.FULL,
+            tiles = listOf(MenuItem.NEW_TAB, MenuItem.NEW_PRIVATE, MenuItem.BOOKMARKS, MenuItem.HISTORY, MenuItem.DOWNLOADS, MenuItem.FIND, MenuItem.DESKTOP, MenuItem.TRANSLATE, MenuItem.SHARE, MenuItem.RELOAD, MenuItem.EXTENSIONS, MenuItem.SETTINGS),
+            rows = emptyList(),
+            columns = 2,
+            tileLabels = true,
+        ),
+        tabs = TabsSpec(TabsStyle.GRID, buttons = listOf(NEW_TAB, TABS, BarItem.PRIVATE, BarItem.BOOKMARKS, BarItem.HISTORY)),
+        start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES), clock = ClockStyle.WIDE, art = StartArt.DOTS, artColor = rgb(0x262626), sitesLow = true),
+        settings = SettingsSpec(SettingsStyle.WORDS, low = true),
+        behavior = BehaviorSpec(swipeUpTabs = true, holdToCopy = true),
+        other = OtherColors(
+            ThemeColors(
+                dark = false, bg = rgb(0xF1F1EF), bar = rgb(0xFFFFFF), field = rgb(0xE4E4E1), card = rgb(0xFFFFFF),
+                line = rgb(0xCFCFCB), text = rgb(0x0B0B0B), mute = rgb(0x575757), accent = rgb(0xD81E26), onAccent = rgb(0xFFFFFF),
+            ),
+            artColor = rgb(0xD6D6D2),
+        ),
+    )
+
+    val all = listOf(Thumbline, ThumblineGlass, Cartridge, Sidecar, Null)
 
     /** [t] as this version of the app has it, if it's one of ours: updates change our themes too. */
     fun latest(t: ThemeSpec): ThemeSpec = all.firstOrNull { it.id == t.id && it.author == t.author } ?: t
