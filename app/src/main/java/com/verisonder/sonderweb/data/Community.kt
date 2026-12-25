@@ -58,7 +58,7 @@ object Community {
 
     /** The GitHub app people sign in to; it may only write in the issues of [REPO]. Not a secret.
      *  Empty: sharing isn't open yet, and nothing of it shows. */
-    private const val CLIENT = ""
+    private const val CLIENT = "Iv23li85A7gB0yCARF5s"
 
     private const val LIST = "https://raw.githubusercontent.com/$REPO/data/index.json"
     private const val PICTURES = "https://github.com/$REPO/releases/download/pictures/"
