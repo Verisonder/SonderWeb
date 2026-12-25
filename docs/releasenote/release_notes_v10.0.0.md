@@ -11,6 +11,9 @@ This is a big update: SonderWeb now has themes.
 - New sites open faster, and pages no longer load a second time on some phones.
 - Back returns to the right page, even if the page had to be reopened.
 
+**Translate page**
+- Detect language: it finds the page's language by itself, on your phone.
+
 **Updates**
 - New versions install by themselves on Wi-Fi while you're not using SonderWeb (Android 12 and newer). You can turn this off, or allow mobile data.
 

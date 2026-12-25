@@ -56,8 +56,8 @@ object Translate {
         // The phone's language, or the one you picked last time.
         val to = Browser.prefs.translateTo.ifEmpty { short(tab.userLang ?: Locale.getDefault().toLanguageTag()) }
         // What the page says it's in. Not trusted when it says your language: x.com always says
-        // English, even with Portuguese posts, so then you pick.
-        val from = tab.pageLang?.let(::short)?.takeIf { it != to }
+        // English, even with Portuguese posts, so then its words decide.
+        val from = tab.pageLang?.let(::short)?.takeIf { it != to } ?: DETECT
         TranslationsController.RuntimeTranslation.listSupportedLanguages().accept(
             { support ->
                 Browser.main.post {
@@ -69,7 +69,10 @@ object Translate {
         )
     }
 
-    /** The From / To dialog: which languages, with the page's own and your usual one picked. */
+    /** "Detect language": found from the page's words once you tap Translate. */
+    const val DETECT = "auto"
+
+    /** The From / To dialog: which languages, with the page's own and your usual one picked ([from] null: you choose). */
     class Ask(
         val tab: Tab,
         val froms: List<TranslationsController.Language>,
@@ -88,12 +91,49 @@ object Translate {
         ask = null
         if (a == null || from == null || to == null) return
         Browser.prefs.translateTo = to
-        start(a.tab, from, to)
+        if (from == DETECT) detect(a, to) else start(a.tab, from, to)
+    }
+
+    private fun detect(a: Ask, to: String) {
+        val tab = a.tab
+        val url = tab.url
+        tab.translating = true
+        PageLanguage.of(tab) { found ->
+            tab.translating = false
+            // You went on to another page meanwhile.
+            if (tab.url != url) return@of
+            val used = found.filter { it.part >= 20 }
+            // The page can be partly in your language already (its buttons): then it's the other one.
+            val from = used.firstNotNullOfOrNull { f -> match(f.code, a.froms)?.takeIf { short(it) != short(to) } }
+                ?: tab.pageLang?.let { match(it, a.froms) }?.takeIf { used.isEmpty() && short(it) != short(to) }
+            when {
+                from != null -> start(tab, from, to)
+                used.any { same(it.code, to) } -> Browser.host?.toast("This page is already in ${name(to)}")
+                else -> {
+                    Browser.host?.toast("Couldn't tell the language. Choose it here")
+                    ask = Ask(tab, a.froms, a.tos, null, to)
+                }
+            }
+        }
+    }
+
+    /** [code] as the engine calls it, if it can translate from it. */
+    private fun match(code: String, langs: List<TranslationsController.Language>): String? =
+        (langs.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: langs.firstOrNull { same(it.code, code) })?.code
+
+    private fun same(a: String, b: String) = usual(a) == usual(b)
+
+    /** Some languages have an old code and a new one. */
+    private fun usual(code: String) = when (val c = short(code)) {
+        "iw" -> "he"
+        "in" -> "id"
+        "no", "nn" -> "nb"
+        else -> c
     }
 
     fun label(l: TranslationsController.Language) = l.localizedDisplayName ?: name(l.code)
 
-    fun label(code: String) = name(code)
+    fun label(code: String) = if (code == DETECT) "Detect language" else name(code)
 
     private fun start(tab: Tab, from: String?, to: String) {
         val st = tab.session.sessionTranslation ?: return

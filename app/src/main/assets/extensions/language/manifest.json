@@ -1,0 +1,9 @@
+{
+  "manifest_version": 2,
+  "name": "SonderWeb language finder",
+  "version": "1.0",
+  "description": "Finds out which language a page is written in, on the phone, when you translate it.",
+  "browser_specific_settings": { "gecko": { "id": "language@sonderweb" } },
+  "permissions": ["tabs", "nativeMessaging", "geckoViewAddons", "<all_urls>"],
+  "background": { "scripts": ["language.js"] }
+}

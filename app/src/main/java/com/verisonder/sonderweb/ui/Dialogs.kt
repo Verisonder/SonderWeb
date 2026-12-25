@@ -628,7 +628,7 @@ fun TranslateDialog(ask: com.verisonder.sonderweb.browser.Translate.Ask) {
             Column(Modifier.animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 600f))) {
                 LanguageRow("From", from?.let { t.label(it) } ?: "Choose", open == 1) { open = if (open == 1) 0 else 1 }
                 if (open == 1) {
-                    LanguageList(ask.froms, from) {
+                    LanguageList(ask.froms, from, detect = true) {
                         from = it
                         open = 0
                     }
@@ -684,23 +684,25 @@ private fun LanguageRow(label: String, value: String, open: Boolean, onClick: ()
 private fun LanguageList(
     langs: List<org.mozilla.geckoview.TranslationsController.Language>,
     picked: String?,
+    detect: Boolean = false,
     onPick: (String) -> Unit,
 ) {
     val p = LocalPalette.current
     val t = com.verisonder.sonderweb.browser.Translate
+    val all = (if (detect) listOf(t.DETECT to t.label(t.DETECT)) else emptyList()) + langs.map { it.code to t.label(it) }
     androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 260.dp).padding(top = 4.dp)) {
-        items(langs.size) { i ->
-            val l = langs[i]
-            val on = l.code == picked
+        items(all.size) { i ->
+            val (code, name) = all[i]
+            val on = code == picked
             Text(
-                t.label(l),
+                name,
                 color = if (on) p.accent else p.text,
                 fontSize = 16.sp,
                 fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable { onPick(l.code) }
+                    .clickable { onPick(code) }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             )
         }

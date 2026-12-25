@@ -161,6 +161,7 @@ object Browser {
         YoutubeBar.install(runtime)
         Shields.install(runtime)
         Pip.install(runtime)
+        PageLanguage.install(runtime)
         GoogleAccount.install(runtime)
         // SonderWeb Sync: Firefox Sync, if you turned it on (nothing of it loads otherwise).
         if (com.verisonder.sonderweb.BuildConfig.FIREFOX_SYNC) {
