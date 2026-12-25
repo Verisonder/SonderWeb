@@ -43,6 +43,8 @@ import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -92,8 +94,16 @@ internal class SettingsEntry(
     val lit: Boolean = false,
     val now: String? = null,
     val about: String? = null,
+    /** Worth a look: not opened yet. */
+    val star: Boolean = false,
     val onClick: () -> Unit,
 )
+
+/** On a page that has something new, until you've been there. */
+@Composable
+internal fun NewStar(modifier: Modifier = Modifier, color: Color = LocalPalette.current.accentInk) {
+    Icon(Icons.Filled.Star, "New", tint = color, modifier = modifier.size(20.dp))
+}
 
 /** Room at the bottom for [ThemeSettingsBar]. */
 internal fun ThemeSpec.settingsBarRoom(): Dp = (barHeight() + 24).dp
@@ -368,6 +378,7 @@ private fun Tiles(look: ThemeSpec, entries: List<SettingsEntry>) {
                             }
                         }
                         if (e.dot) UpdateDot(Modifier.align(Alignment.TopEnd).padding(12.dp))
+                        if (e.star) NewStar(Modifier.align(Alignment.TopEnd).padding(if (small) 7.dp else 12.dp), if (lit) ink else p.accentInk)
                     }
                 }
                 repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
@@ -423,6 +434,7 @@ private fun Words(look: ThemeSpec, groups: List<List<SettingsEntry>>) {
                             }
                         }
                         if (e.dot) UpdateDot(Modifier.padding(start = 10.dp))
+                        if (e.star) NewStar(Modifier.padding(start = 10.dp), p.accentInk)
                     }
                 }
             }

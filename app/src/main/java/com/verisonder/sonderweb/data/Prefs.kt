@@ -439,6 +439,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("suggest_bookmarks", true)
         set(v) = sp.edit().putBoolean("suggest_bookmarks", v).apply()
 
+    /** You've been on Settings › Appearance since it has themes: no star on its button any more. */
+    var sawAppearance: Boolean
+        get() = sp.getBoolean("saw_appearance", false)
+        set(v) = sp.edit().putBoolean("saw_appearance", v).apply()
+
     /** The version you had when you were last shown what's new ("" = never). */
     var newsSeen: String
         get() = sp.getString("news_seen", "") ?: ""

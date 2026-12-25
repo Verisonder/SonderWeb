@@ -515,7 +515,7 @@ private fun MainPage(
         ),
         "General" to listOf(
             SettingsEntry(Icons.Outlined.Search, "Search engine", "Search", Browser.prefs.engine().name) { onOpen(Page.Search) },
-            SettingsEntry(Icons.Outlined.Palette, "Appearance", "Look", lit = true, about = "Themes, colours, app icon") { onOpen(Page.Look) },
+            SettingsEntry(Icons.Outlined.Palette, "Appearance", "Look", lit = true, about = "Themes, colours, app icon", star = !Browser.prefs.sawAppearance) { onOpen(Page.Look) },
             SettingsEntry(Icons.Outlined.Tab, "Tabs", "Tabs", about = "Tab list, swipes, videos") { onOpen(Page.Tabs) },
             SettingsEntry(
                 Icons.Outlined.ManageAccounts,
@@ -554,7 +554,7 @@ private fun MainPage(
         GroupTitle(title)
         Group {
             entries.forEachIndexed { i, e ->
-                NavRow(e.icon, e.title, e.sub, first = i == 0, last = i == entries.lastIndex, dot = e.dot, onClick = e.onClick)
+                NavRow(e.icon, e.title, e.sub, first = i == 0, last = i == entries.lastIndex, dot = e.dot, star = e.star, onClick = e.onClick)
             }
         }
     }
@@ -2086,6 +2086,7 @@ internal fun NavRow(
     first: Boolean = false,
     last: Boolean = false,
     dot: Boolean = false,
+    star: Boolean = false,
     onClick: () -> Unit,
 ) {
     val p = LocalPalette.current
@@ -2107,6 +2108,7 @@ internal fun NavRow(
             if (!sub.isNullOrBlank()) Text(sub, color = if (dot) p.accent else p.faint, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (dot) UpdateDot()
+        if (star) NewStar(Modifier.padding(start = 10.dp))
     }
 }
 

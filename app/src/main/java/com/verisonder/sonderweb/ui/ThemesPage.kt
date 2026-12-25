@@ -283,6 +283,8 @@ private fun SheetAction(label: String, main: Boolean, enabled: Boolean = true, o
 /** Settings › Appearance: the look in use, themes to pick from, and your own. */
 @Composable
 internal fun AppearancePage(ui: UiState, onThemes: () -> Unit, onMake: () -> Unit) {
+    // The star on its button in Settings has done its work.
+    LaunchedEffect(Unit) { Browser.prefs.sawAppearance = true }
     val p = LocalPalette.current
     val themes = AppTheme.themes
     Row(
