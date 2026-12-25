@@ -46,7 +46,6 @@ import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Search
@@ -305,7 +304,7 @@ fun SettingsScreen(ui: UiState) {
         ) {
             if (look != null && low) ThemeSettingsTitle(look, shown?.title ?: "Settings", first = shown == null && query.isBlank())
             when (shown) {
-                null -> MainPage(ui, query, { query = it }, onOpen = { page = it }, onClear = { clearing = true })
+                null -> MainPage(ui, query, { query = it }, onOpen = { page = it })
                 Page.Privacy -> PrivacyPage { clearing = true }
                 Page.Sync -> SyncPage(ui)
                 Page.Shields -> ShieldsPage(ui)
@@ -337,7 +336,6 @@ private fun MainPage(
     query: String,
     onQuery: (String) -> Unit,
     onOpen: (Page) -> Unit,
-    onClear: () -> Unit,
 ) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
@@ -404,8 +402,8 @@ private fun MainPage(
 
     val groups = listOf(
         "Features" to listOf(
-            SettingsEntry(Icons.Outlined.Security, "Privacy & security", "Privacy", about = "Trackers, cookies, private tabs") { onOpen(Page.Privacy) },
-            SettingsEntry(Icons.Outlined.Extension, "Extensions", "Add-ons", ublockStatus()) { onOpen(Page.Shields) },
+            SettingsEntry(Icons.Outlined.Security, "Privacy & security", "Privacy", about = "Trackers, private tabs, clear data") { onOpen(Page.Privacy) },
+            SettingsEntry(Icons.Outlined.Extension, "Extensions", "Extensions", ublockStatus()) { onOpen(Page.Shields) },
             SettingsEntry(Icons.Outlined.Dashboard, "Start page", "Start", about = "Clock, shortcuts, weather") { onOpen(Page.Start) },
             SettingsEntry(
                 Icons.Outlined.Gesture,
@@ -445,7 +443,6 @@ private fun MainPage(
                 "Default",
                 if (isDefault) "Thank you for using SonderWeb" else "Open links from other apps here",
             ) { Browser.host?.askDefaultBrowser() },
-            SettingsEntry(Icons.Outlined.DeleteSweep, "Clear browsing data", "Clear", about = "History, cookies, cached files", onClick = onClear),
         ),
         "Widget" to listOf(
             SettingsEntry(Icons.Outlined.Widgets, "Search widget", "Widget", if (widgets > 0) "On your home screen" else "Add it to your home screen") {

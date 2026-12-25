@@ -33,7 +33,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Info
@@ -501,7 +500,6 @@ private fun drawnSettings(icon: ImageVector, set: ThemeIcons): Int {
         Icons.Outlined.Tab -> of(R.drawable.ti_line_tabs, R.drawable.ti_bold_tabs, R.drawable.ti_pixel_tabs)
         Icons.Outlined.ManageAccounts -> of(R.drawable.ti_line_profile, R.drawable.ti_bold_profile, R.drawable.ti_pixel_profile)
         Icons.AutoMirrored.Outlined.OpenInNew -> of(R.drawable.ti_line_open, R.drawable.ti_bold_open, R.drawable.ti_pixel_open)
-        Icons.Outlined.DeleteSweep -> of(R.drawable.ti_line_shred, R.drawable.ti_bold_shred, R.drawable.ti_pixel_shred)
         Icons.Outlined.Widgets -> of(R.drawable.ti_line_widget, R.drawable.ti_bold_widget, R.drawable.ti_pixel_widget)
         Icons.Outlined.Info -> of(R.drawable.ti_line_info, R.drawable.ti_bold_info, R.drawable.ti_pixel_info)
         Icons.Outlined.Sync -> of(R.drawable.ti_line_sync, R.drawable.ti_bold_sync, R.drawable.ti_pixel_sync)
