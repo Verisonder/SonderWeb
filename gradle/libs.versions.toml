@@ -7,6 +7,7 @@ activityCompose = "1.13.0"
 composeBom = "2026.09.00"
 coroutines = "1.11.0"
 junit = "4.13.2"
+json = "20240303"
 # SonderCircle: reading the words on the screen, on the phone itself (model inside the app).
 mlkitText = "16.0.1"
 # Material icons are no longer versioned by the Compose BOM; 1.7.8 is the last release.
@@ -40,6 +41,7 @@ appservices-syncmanager = { group = "org.mozilla.appservices", name = "syncmanag
 appservices-viaduct = { group = "org.mozilla.appservices", name = "viaduct", version.ref = "appservices" }
 appservices-init = { group = "org.mozilla.appservices", name = "init_rust_components", version.ref = "appservices" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+json = { group = "org.json", name = "json", version.ref = "json" }
 mlkit-text = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitText" }
 
 [plugins]

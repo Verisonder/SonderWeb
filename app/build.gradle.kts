@@ -201,4 +201,6 @@ dependencies {
     "syncImplementation"(libs.appservices.init)
 
     testImplementation(libs.junit)
+    // Android's own JSON is empty in tests; this one really reads and writes.
+    testImplementation(libs.json)
 }
