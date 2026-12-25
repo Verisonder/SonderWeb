@@ -146,7 +146,7 @@ internal fun SharedThemes(ui: UiState, onPick: (SharedTheme) -> Unit) {
     if (Community.isOwner) {
         val reported = all.filter { it.hidden }
         if (reported.isNotEmpty()) {
-            Text("Reported", color = p.danger, fontSize = 15.sp, modifier = Modifier.padding(start = 24.dp, bottom = 12.dp))
+            Text("Reported", color = p.danger, fontSize = 15.sp, modifier = Modifier.padding(start = 32.dp, bottom = 12.dp))
             Grid(ui, reported, onPick)
         }
     }
@@ -166,13 +166,13 @@ internal fun SharedThemes(ui: UiState, onPick: (SharedTheme) -> Unit) {
     if (Community.isOwner && Community.banned.isNotEmpty()) {
         GroupTitle("Banned")
         Community.banned.forEach { name ->
-            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(name, color = p.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
                 Word("Unban", p.accentInk) { Community.unban(name) }
             }
         }
     }
-    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 20.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         val me = Community.me
         Text(if (me == null) "Rate and share with a GitHub account" else "GitHub: $me", color = p.faint, fontSize = 14.sp, modifier = Modifier.weight(1f))
         if (me == null) Word("Sign in", p.accentInk) { signingIn = true } else Word("Sign out", p.mute) { Community.signOut() }

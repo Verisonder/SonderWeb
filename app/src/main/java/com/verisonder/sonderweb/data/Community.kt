@@ -392,7 +392,7 @@ object Community {
             if (e == null) return@launch
             undo()
             if (e is SignedOut) signOut()
-            Browser.host?.toast(if (e is SignedOut) "Sign in to GitHub again" else (e as? Say)?.message ?: "$sorry. Are you online?")
+            Browser.host?.toast(if (e is SignedOut) "Sign in to GitHub again" else (e as? Say)?.message ?: if (e is IllegalStateException) "$sorry. ${e.message}" else "$sorry. Are you online?")
         }
     }
 
