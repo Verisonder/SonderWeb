@@ -12,6 +12,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -139,7 +140,7 @@ internal fun ThemeMenu(ui: UiState, tab: Tab, look: ThemeSpec, bar: ThemeSpec?, 
         }
         MenuStyle.SHEET -> Whole(ui.menu, close, Color.Black.copy(alpha = 0.45f)) { state, insets -> Sheet(ui, tab, look, state, insets, tiles, rows, close) }
         MenuStyle.FULL -> Whole(ui.menu, close, Color.Transparent) { state, insets -> Full(look, state, insets, tiles, rows, close) }
-        MenuStyle.BUBBLES -> Whole(ui.menu, close, LocalPalette.current.bg.copy(alpha = 0.86f)) { state, insets -> Bubbles(look, bar, state, insets, tiles + rows) }
+        MenuStyle.BUBBLES -> Whole(ui.menu, close, LocalPalette.current.bg.copy(alpha = 0.86f)) { state, insets -> Bubbles(look, bar, state, insets, tiles + rows, close) }
     }
 }
 
@@ -157,6 +158,18 @@ private val onBar = mapOf(
 
 /** Room for the camera hole and the gesture bar (a popup's window doesn't know them itself). */
 private class Insets(val top: Dp, val bottom: Dp)
+
+/** Empty room above a tall menu, so its first option can be pulled down to the thumb. */
+@Composable
+private fun reach(): Dp = (LocalConfiguration.current.screenHeightDp * 0.55f).dp
+
+/** Scrolls from the bottom: 0 is the end of the list, near the thumb, and that's where new options show ([count] grew). */
+@Composable
+private fun rememberFromBottom(state: MutableTransitionState<Boolean>, count: Int): ScrollState {
+    val scroll = rememberScrollState()
+    LaunchedEffect(count) { if (state.targetState && scroll.value != 0) scroll.animateScrollTo(0) }
+    return scroll
+}
 
 /** A layer over the whole window, with what's behind it covered by [dim]; tap that to close. */
 @Composable
@@ -297,8 +310,8 @@ private fun BoxScope.Full(
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState(Int.MAX_VALUE))
-                        .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp),
+                        .verticalScroll(rememberFromBottom(state, rows.size), reverseScrolling = true)
+                        .padding(start = 20.dp, end = 20.dp, top = reach(), bottom = 8.dp),
                     verticalArrangement = Arrangement.Bottom,
                 ) {
                     rows.forEach { MenuLine(it, look, card = true) }
@@ -323,7 +336,7 @@ private fun BoxScope.Full(
 
 /** Each option in a bubble of its own, in a soft curve beside the dock. */
 @Composable
-private fun BoxScope.Bubbles(look: ThemeSpec, bar: ThemeSpec?, state: MutableTransitionState<Boolean>, insets: Insets, options: List<MenuOption>) {
+private fun BoxScope.Bubbles(look: ThemeSpec, bar: ThemeSpec?, state: MutableTransitionState<Boolean>, insets: Insets, options: List<MenuOption>, close: () -> Unit) {
     val p = LocalPalette.current
     val left = bar != null && bar.strips.any { it.edge == Edge.LEFT }
     val dock = bar?.strips?.firstOrNull { it.edge == Edge.LEFT || it.edge == Edge.RIGHT }
@@ -336,11 +349,14 @@ private fun BoxScope.Bubbles(look: ThemeSpec, bar: ThemeSpec?, state: MutableTra
     ) {
         Column(
             Modifier
-                .verticalScroll(rememberScrollState())
+                .fillMaxSize()
+                // It covers what's behind it, so a tap beside the bubbles closes the menu here.
+                .clickable(interactionSource = null, indication = null) { close() }
+                .verticalScroll(rememberFromBottom(state, options.size), reverseScrolling = true)
                 // The shadows' room is inside what scrolls, so they are never cut off.
-                .padding(start = if (left) side else 40.dp, end = if (left) 40.dp else side, top = insets.top + 40.dp, bottom = insets.bottom + 96.dp),
+                .padding(start = if (left) side else 40.dp, end = if (left) 40.dp else side, top = insets.top + reach(), bottom = insets.bottom + 96.dp),
             horizontalAlignment = if (left) Alignment.Start else Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(9.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp, Alignment.Bottom),
         ) {
             options.forEachIndexed { i, o ->
                 val at = if (options.size > 1) i / (options.size - 1f) else 0.5f
