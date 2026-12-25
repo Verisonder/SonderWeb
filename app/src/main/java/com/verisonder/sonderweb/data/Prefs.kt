@@ -439,6 +439,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("suggest_bookmarks", true)
         set(v) = sp.edit().putBoolean("suggest_bookmarks", v).apply()
 
+    /** The version you had when you were last shown what's new ("" = never). */
+    var newsSeen: String
+        get() = sp.getString("news_seen", "") ?: ""
+        set(v) = sp.edit().putString("news_seen", v).apply()
+
     /** Settings › About: new versions are fetched and put in by themselves (on Wi-Fi). */
     var autoUpdate: Boolean
         get() = sp.getBoolean("auto_update", true)

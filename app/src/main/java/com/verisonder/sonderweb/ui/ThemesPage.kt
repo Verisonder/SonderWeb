@@ -1,6 +1,17 @@
 package com.verisonder.sonderweb.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -301,26 +312,7 @@ internal fun AppearancePage(ui: UiState, onThemes: () -> Unit, onMake: () -> Uni
     LightOrDark(ui)
     Spacer(Modifier.height(18.dp))
 
-    BigCard("Community themes", "Change how the whole browser looks, or only parts of it", onThemes) {
-        // Three of them, fanned out.
-        val fan = listOf(SonderThemes.Thumbline, SonderThemes.Sidecar, SonderThemes.Cartridge)
-        val w = 116.dp
-        listOf(-88.dp to -7f, 88.dp to 7f, 0.dp to 0f).forEachIndexed { i, (x, turn) ->
-            ThemePicture(
-                ui,
-                fan[i],
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .offset(x = x, y = if (turn == 0f) 18.dp else 30.dp)
-                    .rotate(turn)
-                    // Taller than the card: it runs off the bottom, not half off the top.
-                    .wrapContentHeight(Alignment.Top, unbounded = true)
-                    .width(w)
-                    .clip(RoundedCornerShape(16.dp))
-                    .border(1.dp, p.line, RoundedCornerShape(16.dp)),
-            )
-        }
-    }
+    CommunityCard(ui, onThemes)
     Spacer(Modifier.height(14.dp))
     BigCard("Make your own", "Build a theme of your own, with your picture and font", onMake) {
         val line = p.accentInk
@@ -355,6 +347,112 @@ internal fun AppearancePage(ui: UiState, onThemes: () -> Unit, onMake: () -> Uni
             listOf(Icons.Outlined.Add, Icons.Outlined.BookmarkBorder, Icons.Outlined.Translate, Icons.Outlined.MoreHoriz).forEach {
                 Box(Modifier.size(50.dp).clip(RoundedCornerShape(16.dp)).background(p.line), contentAlignment = Alignment.Center) {
                     Icon(it, null, tint = p.text, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+    }
+}
+
+/** The way to the themes: on the Appearance page, and once after the update that brought them. */
+@Composable
+private fun CommunityCard(ui: UiState, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    BigCard("Community themes", "Change how the whole browser looks, or only parts of it", onClick) {
+        // Three of them, fanned out.
+        val fan = listOf(SonderThemes.Thumbline, SonderThemes.Sidecar, SonderThemes.Cartridge)
+        val w = 116.dp
+        listOf(-88.dp to -7f, 88.dp to 7f, 0.dp to 0f).forEachIndexed { i, (x, turn) ->
+            ThemePicture(
+                ui,
+                fan[i],
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(x = x, y = if (turn == 0f) 18.dp else 30.dp)
+                    .rotate(turn)
+                    // Taller than the card: it runs off the bottom, not half off the top.
+                    .wrapContentHeight(Alignment.Top, unbounded = true)
+                    .width(w)
+                    .clip(RoundedCornerShape(16.dp))
+                    .border(1.dp, p.line, RoundedCornerShape(16.dp)),
+            )
+        }
+    }
+}
+
+/** The version whose news [NewsCard] shows. */
+private const val NEWS = "10.0.0"
+
+/** Updated (not newly installed) and not shown the news of [NEWS] yet. */
+private fun newsDue(ctx: android.content.Context): Boolean {
+    val seen = Browser.prefs.newsSeen
+    val mine = com.verisonder.sonderweb.BuildConfig.VERSION_NAME
+    if (seen == mine || !com.verisonder.sonderweb.data.AppUpdate.newer(NEWS, seen)) return false
+    val updated = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime } }.getOrDefault(false)
+    if (!updated) Browser.prefs.newsSeen = mine
+    return updated
+}
+
+/** The first time you open SonderWeb after the update: what's new, over the page. [free]: nothing else is on top. */
+@Composable
+internal fun NewsCard(ui: UiState, free: Boolean) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var due by remember { mutableStateOf(newsDue(ctx)) }
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(due, free) {
+        if (due && free) {
+            // The app is on screen first, then the card comes in.
+            kotlinx.coroutines.delay(600)
+            shown = true
+        } else {
+            shown = false
+        }
+    }
+    val close = {
+        due = false
+        shown = false
+        Browser.prefs.newsSeen = com.verisonder.sonderweb.BuildConfig.VERSION_NAME
+    }
+    androidx.activity.compose.BackHandler(enabled = shown) { close() }
+    val grow by animateFloatAsState(if (shown) 1f else 0.93f, spring(dampingRatio = 0.8f, stiffness = 500f), label = "news")
+    AnimatedVisibility(shown, enter = fadeIn(tween(220)), exit = fadeOut(tween(180))) {
+        val p = LocalPalette.current
+        val look = AppTheme.of(ThemePart.SETTINGS)
+        val shape = RoundedCornerShape((look?.surface?.corner ?: 28).coerceAtMost(28).dp)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
+                .clickable(remember { MutableInteractionSource() }, null, onClick = close)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                Modifier
+                    .graphicsLayer {
+                        scaleX = grow
+                        scaleY = grow
+                    }
+                    .widthIn(max = 440.dp)
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(p.bg)
+                    .border(1.dp, p.line, shape)
+                    // A tap on the card beside its button doesn't close it.
+                    .clickable(remember { MutableInteractionSource() }, null) {}
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 16.dp),
+            ) {
+                Row(Modifier.padding(start = 24.dp, end = 10.dp, top = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("What's new", color = p.text, fontSize = 20.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    IconButtonSmall(Icons.Outlined.Close, "Close", size = 44) { close() }
+                }
+                CompositionLocalProvider(LocalSettingsLook provides look) {
+                    CommunityCard(ui) {
+                        close()
+                        ui.settingsPage = "Look"
+                        ui.panel = Panel.Settings
+                    }
                 }
             }
         }

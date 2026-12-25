@@ -706,6 +706,14 @@ fun BrowserScreen(activity: MainActivity) {
                 }
             }
 
+            // Not over a link you opened from another app: then it waits for the next time.
+            val fromHome = remember { activity.intent?.action.let { it == null || it == android.content.Intent.ACTION_MAIN } }
+            NewsCard(
+                ui,
+                free = fromHome && ui.panel == Panel.None && tab?.isPrivate != true && !ui.editing && !ui.menu &&
+                    activity.askLink == null && !activity.fullView,
+            )
+
             // Back from another app: the private tab stays hidden until you unlock it.
             AnimatedVisibility(
                 visible = Browser.privateLocked && tab?.isPrivate == true,
