@@ -175,7 +175,7 @@ object Browser {
 
     /** Pages are asked for the same light or dark look as the app (a theme says which it is). */
     private fun colorScheme(): Int {
-        val themeDark = com.verisonder.sonderweb.data.AppTheme.current?.colors?.dark
+        val themeDark = com.verisonder.sonderweb.data.AppTheme.of(com.verisonder.sonderweb.core.ThemePart.COLORS)?.colors?.dark
         return when {
             themeDark == true -> GeckoRuntimeSettings.COLOR_SCHEME_DARK
             themeDark == false || prefs.theme == 1 -> GeckoRuntimeSettings.COLOR_SCHEME_LIGHT

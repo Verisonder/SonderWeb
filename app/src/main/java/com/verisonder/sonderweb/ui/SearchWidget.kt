@@ -97,11 +97,34 @@ data class WidgetLook(
             // Always written (an empty list too: both buttons hidden, no apps).
             j.put("apps", org.json.JSONArray(look.apps.map { it.toJson() }))
             if (look.appSize != WidgetApp.SIZE_DEFAULT) j.put("app_size", look.appSize)
-            sp(context).edit().putString("look_$id", j.toString()).apply()
+            // Your own choice from here on: what it was before a theme no longer comes back.
+            sp(context).edit().putString("look_$id", j.toString()).remove("before_$id").apply()
+        }
+
+        /**
+         * The widgets in a theme's colours ([c]), or back as they were before (null). Only colours
+         * change: the apps, buttons and sizes stay.
+         */
+        fun dress(context: Context, ids: IntArray, c: com.verisonder.sonderweb.core.ThemeColors?) {
+            for (id in ids) {
+                val before = sp(context).getString("before_$id", null)
+                if (c != null) {
+                    val mine = before ?: sp(context).getString("look_$id", null).orEmpty()
+                    save(context, id, load(context, id).copy(bg = c.bar, text = c.text, tint = c.text))
+                    sp(context).edit().putString("before_$id", mine).apply()
+                } else if (before != null) {
+                    val e = sp(context).edit().remove("before_$id")
+                    if (before.isEmpty()) e.remove("look_$id") else e.putString("look_$id", before)
+                    e.apply()
+                } else {
+                    continue
+                }
+                SearchWidget.update(context, id)
+            }
         }
 
         fun forget(context: Context, id: Int) {
-            sp(context).edit().remove("look_$id").apply()
+            sp(context).edit().remove("look_$id").remove("before_$id").apply()
         }
     }
 }

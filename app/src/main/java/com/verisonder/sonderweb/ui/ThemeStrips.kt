@@ -90,6 +90,9 @@ import com.verisonder.sonderweb.core.ThemeIcons
 import com.verisonder.sonderweb.core.ThemeSpec
 import com.verisonder.sonderweb.core.UrlText
 
+/** The colours around the strips, for what opens from them. */
+private val LocalWhole = androidx.compose.runtime.staticCompositionLocalOf<Palette?> { null }
+
 /** Room under a hard shadow, and how far it falls. */
 internal val HardDrop = 4.dp
 
@@ -167,7 +170,7 @@ private fun BoxScope.Dock(ui: UiState, tab: Tab?, look: ThemeSpec, s: StripSpec,
     val p = LocalPalette.current.on(s.color)
     val margin = if (s.floating) s.margin.dp else 0.dp
     val bottom = with(LocalDensity.current) { bottomPx.toDp() }
-    CompositionLocalProvider(LocalPalette provides p) {
+    CompositionLocalProvider(LocalWhole provides LocalPalette.current, LocalPalette provides p) {
         Column(
             Modifier
                 .align(if (left) Alignment.BottomStart else Alignment.BottomEnd)
@@ -207,7 +210,7 @@ fun ThemeStrip(ui: UiState, tab: Tab?, look: ThemeSpec, s: StripSpec) {
     val main = s === look.mainStrip
     val pill = s.wrap && s.floating
     val finding = main && ui.finding && tab != null
-    CompositionLocalProvider(LocalPalette provides p) {
+    CompositionLocalProvider(LocalWhole provides LocalPalette.current, LocalPalette provides p) {
         // Find in page slides in over the strip's usual buttons, and back out.
         AnimatedContent(
             targetState = finding,
@@ -384,8 +387,8 @@ private fun StripButton(item: BarItem, ui: UiState, tab: Tab?, look: ThemeSpec, 
         }
         if (item == BarItem.MENU) {
             if (com.verisonder.sonderweb.data.AppUpdate.available != null) UpdateDot(Modifier.align(Alignment.TopEnd).padding(8.dp))
-            // The menu has the theme's own colours, whatever the strip is painted with.
-            if (tab != null) CompositionLocalProvider(LocalPalette provides paletteOf(look)) { BrowserMenu(ui, tab, top, look) }
+            // The menu has the usual colours, whatever the strip is painted with.
+            if (tab != null) CompositionLocalProvider(LocalPalette provides (LocalWhole.current ?: p)) { BrowserMenu(ui, tab, top) }
         }
     }
 }

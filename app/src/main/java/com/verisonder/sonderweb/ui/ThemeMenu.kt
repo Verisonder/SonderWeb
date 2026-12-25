@@ -88,17 +88,17 @@ import kotlinx.coroutines.launch
 
 /**
  * The menu as a theme arranges it: square buttons, then a list. Whatever the theme leaves out is
- * behind "More", so nothing the browser can do goes missing.
+ * behind "More", so nothing the browser can do goes missing. [bar]: the theme the bar is from.
  */
 @Composable
-internal fun ThemeMenu(ui: UiState, tab: Tab, look: ThemeSpec, top: Boolean, all: List<MenuOption>, close: () -> Unit) {
+internal fun ThemeMenu(ui: UiState, tab: Tab, look: ThemeSpec, bar: ThemeSpec?, top: Boolean, all: List<MenuOption>, close: () -> Unit) {
     var more by remember(ui.menu) { mutableStateOf(false) }
     val byId = all.filter { it.id != null }.associateBy { it.id }
     val tiles = look.menu.tiles.mapNotNull { byId[it] }
     val picked = look.menu.rows.mapNotNull { byId[it] }
     val rest = all.filter { it !in tiles && it !in picked }
     // The profile picture lives in the Home button; without one, it's here.
-    val homeless = Profiles.enabled && look.strips.none { s -> s.pieces.any { BarItem.HOME in it } }
+    val homeless = Profiles.enabled && bar != null && bar.strips.none { s -> s.pieces.any { BarItem.HOME in it } }
     val rows = buildList {
         if (homeless) {
             add(MenuOption("Profile: " + Profiles.active.name, Icons.Outlined.AccountCircle) {
@@ -118,7 +118,7 @@ internal fun ThemeMenu(ui: UiState, tab: Tab, look: ThemeSpec, top: Boolean, all
         }
         MenuStyle.SHEET -> Whole(ui.menu, close, Color.Black.copy(alpha = 0.45f)) { state, insets -> Sheet(ui, tab, look, state, insets, tiles, rows, close) }
         MenuStyle.FULL -> Whole(ui.menu, close, Color.Transparent) { state, insets -> Full(look, state, insets, tiles, rows, close) }
-        MenuStyle.BUBBLES -> Whole(ui.menu, close, LocalPalette.current.bg.copy(alpha = 0.86f)) { state, insets -> Bubbles(look, state, insets, tiles + rows) }
+        MenuStyle.BUBBLES -> Whole(ui.menu, close, LocalPalette.current.bg.copy(alpha = 0.86f)) { state, insets -> Bubbles(look, bar, state, insets, tiles + rows) }
     }
 }
 
@@ -286,10 +286,10 @@ private fun BoxScope.Full(
 
 /** Each option in a bubble of its own, in a soft curve beside the dock. */
 @Composable
-private fun BoxScope.Bubbles(look: ThemeSpec, state: MutableTransitionState<Boolean>, insets: Insets, options: List<MenuOption>) {
+private fun BoxScope.Bubbles(look: ThemeSpec, bar: ThemeSpec?, state: MutableTransitionState<Boolean>, insets: Insets, options: List<MenuOption>) {
     val p = LocalPalette.current
-    val left = look.strips.any { it.edge == Edge.LEFT }
-    val dock = look.strips.firstOrNull { it.edge == Edge.LEFT || it.edge == Edge.RIGHT }
+    val left = bar != null && bar.strips.any { it.edge == Edge.LEFT }
+    val dock = bar?.strips?.firstOrNull { it.edge == Edge.LEFT || it.edge == Edge.RIGHT }
     val side = if (dock == null) 12.dp else (dock.height + dock.margin).dp + 8.dp
     AnimatedVisibility(
         visibleState = state,

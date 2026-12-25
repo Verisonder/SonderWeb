@@ -26,6 +26,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import com.verisonder.sonderweb.browser.Bar
 import com.verisonder.sonderweb.core.Edge
+import com.verisonder.sonderweb.core.ThemePart
 import com.verisonder.sonderweb.core.ThemeSpec
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -167,9 +168,11 @@ fun BrowserScreen(activity: MainActivity) {
     // Reading themeVersion makes a theme change in Settings recompose this screen.
     val theme = ui.themeVersion.let { Browser.prefs.theme }
     // A theme draws the bar and its buttons itself. Private tabs keep their own look.
-    val look = if (tab?.isPrivate == true) null else com.verisonder.sonderweb.data.AppTheme.current
+    val own = tab?.isPrivate == true
+    val look = if (own) null else com.verisonder.sonderweb.data.AppTheme.of(ThemePart.BAR)
+    val colors = if (own) null else com.verisonder.sonderweb.data.AppTheme.of(ThemePart.COLORS)
     val usual = paletteFor(theme, ui.themeVersion.let { Browser.prefs.pureBlack })
-    val base = look?.let { paletteOf(it) } ?: usual
+    val base = colors?.let { paletteOf(it) } ?: usual
     val palette = if (tab?.isPrivate == true) PrivatePalette else base
 
     // Navigation bar icons follow the bar colour (status bar icons: further down, by what's under them).

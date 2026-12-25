@@ -417,7 +417,7 @@ internal fun Omnibox(
 }
 
 /** With a theme on, its font for the small numbers too (they have a text style of their own). */
-private fun themeFont() = com.verisonder.sonderweb.data.AppTheme.current?.let { fontOf(it) }
+private fun themeFont() = com.verisonder.sonderweb.data.AppTheme.of(com.verisonder.sonderweb.core.ThemePart.FONT)?.let { fontOf(it) }
 
 /** uBlock Origin's button: a small shield and the number it blocked on this page. */
 @Composable

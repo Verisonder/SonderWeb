@@ -35,6 +35,7 @@ object SonderThemes {
         ),
         tabs = TabsSpec(TabsStyle.GRID, fromBottom = true, buttons = listOf(NEW_TAB, BarItem.HISTORY, BarItem.BOOKMARKS, BarItem.PRIVATE, TABS, MENU)),
         start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES), art = StartArt.WAVES, artColor = rgb(0x58A08A), sitesLow = true),
+        behavior = BehaviorSpec(swipeUpTabs = true, holdToCopy = true),
     )
 
     /** Thumbline with a see-through bar in two pieces. */
@@ -73,6 +74,7 @@ object SonderThemes {
         ),
         tabs = TabsSpec(TabsStyle.LIST),
         start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES, StartBlock.RECENT), clock = ClockStyle.WINDOW, art = StartArt.CHECKS, artColor = rgb(0xB9A5FB)),
+        behavior = BehaviorSpec(holdToCopy = true, jumps = true),
     )
 
     /** No bar: a dock on the side, the address in a small pill, tabs stacked like cards. */
@@ -98,6 +100,7 @@ object SonderThemes {
         ),
         tabs = TabsSpec(TabsStyle.STACK),
         start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES), clock = ClockStyle.STACKED, sites = SitesStyle.WORDS, art = StartArt.DISC, artColor = rgb(0xFFFFFF), sitesLow = true),
+        behavior = BehaviorSpec(swipeUpTabs = true, holdToCopy = true),
     )
 
     val all = listOf(Thumbline, ThumblineGlass, Cartridge, Sidecar)

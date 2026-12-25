@@ -1,5 +1,6 @@
 package com.verisonder.sonderweb.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,8 +18,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
@@ -28,17 +32,25 @@ import androidx.compose.material.icons.outlined.FilterNone
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
@@ -46,41 +58,176 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.verisonder.sonderweb.browser.Browser
+import com.verisonder.sonderweb.core.Edge
 import com.verisonder.sonderweb.core.SonderThemes
+import com.verisonder.sonderweb.core.ThemePart
 import com.verisonder.sonderweb.core.ThemeSpec
 import com.verisonder.sonderweb.data.AppTheme
+import kotlinx.coroutines.launch
 
 /** The size, in dp, of the phone a small picture of a theme shows. */
 private const val PHONE_W = 392f
 private const val PHONE_H = 780f
 
-/** Uses [theme] (null: SonderWeb's own look) everywhere at once. */
-private fun use(ui: UiState, theme: ThemeSpec?) {
-    AppTheme.use(theme)
+/** Uses exactly these parts, everywhere at once. */
+private fun use(ui: UiState, parts: Map<ThemePart, ThemeSpec>) {
+    AppTheme.use(parts)
     Browser.applySettings()
     Browser.host?.applySystemBars()
     ui.themeVersion++
 }
 
-/** The same, saying so, with a way back. */
-private fun pick(ui: UiState, theme: ThemeSpec?) {
-    val before = AppTheme.current
-    if (before == theme) return
-    use(ui, theme)
-    val note = if (theme != null && Browser.current?.isPrivate == true) ". Private tabs keep their own look" else ""
-    Browser.host?.toast((theme?.name ?: "SonderWeb") + " is on" + note, "Undo") { use(ui, before) }
+/** The same, saying [what] happened, with a way back. */
+private fun change(ui: UiState, parts: Map<ThemePart, ThemeSpec>, what: String) {
+    val before = AppTheme.parts
+    if (before == parts) return
+    use(ui, parts)
+    val note = if (parts.isNotEmpty() && Browser.current?.isPrivate == true) ". Private tabs keep their own look" else ""
+    Browser.host?.toast(what + note, "Undo") { use(ui, before) }
+}
+
+private fun turnOff(ui: UiState) = change(ui, emptyMap(), "SonderWeb's own look is on")
+
+/** What's in use, in a word: the theme, or that it's a mix. */
+private fun inUse(): String {
+    val t = AppTheme.themes
+    return when (t.size) {
+        0 -> "SonderWeb"
+        1 -> t[0].name
+        else -> "Your own mix"
+    }
+}
+
+/** The parts [t] can give (null: the ones to give back to SonderWeb's own look). */
+private fun offered(t: ThemeSpec?, widgets: Boolean): List<ThemePart> = ThemePart.entries.filter { part ->
+    when {
+        t == null -> part in AppTheme.parts
+        part == ThemePart.BEHAVIOR -> t.behavior.any
+        part == ThemePart.WIDGET -> widgets
+        else -> true
+    }
+}
+
+private fun nameOf(part: ThemePart): String = when (part) {
+    ThemePart.COLORS -> "Colours"
+    ThemePart.FONT -> "Font"
+    ThemePart.BAR -> "Address bar and buttons"
+    ThemePart.MENU -> "Menu"
+    ThemePart.TABS -> "Tab list"
+    ThemePart.START -> "Start page"
+    ThemePart.BEHAVIOR -> "Swipes and long presses"
+    ThemePart.WIDGET -> "Search widget"
+}
+
+private fun about(part: ThemePart, t: ThemeSpec?): String? = when (part) {
+    ThemePart.BEHAVIOR -> t?.behavior?.let { b ->
+        listOfNotNull(
+            "swipe the bar up for tabs".takeIf { b.swipeUpTabs },
+            "hold the address to copy it".takeIf { b.holdToCopy },
+            "jump to bottom or top in the menu".takeIf { b.jumps },
+        ).joinToString(", ").replaceFirstChar { it.uppercase() }
+    }
+    ThemePart.WIDGET -> if (t == null) null else "Its colours, on your home screen"
+    ThemePart.BAR -> if (t == null) null else "Where it sits, its buttons and the search box"
+    else -> null
+}
+
+/** Asked before a theme goes on: all of it, or only the parts you tick. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ThemeSheet(ui: UiState, theme: ThemeSpec?, onDone: () -> Unit) {
+    val p = LocalPalette.current
+    val ctx = LocalContext.current
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val list = remember { offered(theme, SearchWidget.placed(ctx).isNotEmpty()) }
+    // Already on: ticked are the parts it has now.
+    var ticked by remember {
+        val has = AppTheme.parts.filterValues { it.id == theme?.id && it.author == theme.author }.keys
+        mutableStateOf(if (has.isEmpty()) list.toSet() else has.toSet())
+    }
+    var choosing by remember { mutableStateOf(false) }
+    val name = theme?.name ?: "SonderWeb"
+    val apply: (Set<ThemePart>) -> Unit = { chosen ->
+        scope.launch { state.hide() }.invokeOnCompletion {
+            onDone()
+            val next = if (theme == null) {
+                AppTheme.parts - chosen
+            } else {
+                // Parts it had and you unticked go back; other themes keep theirs.
+                AppTheme.parts.filterValues { it.id != theme.id || it.author != theme.author } + chosen.associateWith { theme }
+            }
+            change(ui, next, if (chosen.isEmpty()) "$name is off" else if (chosen.size == list.size) "$name is on" else "Parts of $name are on")
+        }
+    }
+    ModalBottomSheet(onDismissRequest = onDone, sheetState = state, containerColor = p.bg, contentColor = p.text, dragHandle = null) {
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 20.dp)) {
+            Text(name, color = p.text, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Text("by " + (theme?.author ?: SonderThemes.AUTHOR), color = p.faint, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
+            if (theme != null && theme.about.isNotEmpty()) {
+                Text(theme.about, color = p.text, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 10.dp))
+            }
+            AnimatedVisibility(choosing, modifier = Modifier.weight(1f, fill = false)) {
+                Column(Modifier.padding(top = 14.dp).verticalScroll(rememberScrollState())) {
+                    list.forEach { part ->
+                        val on = part in ticked
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .toggleable(on, role = Role.Checkbox) { ticked = if (it) ticked + part else ticked - part }
+                                .padding(vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(nameOf(part), color = p.text, fontSize = 16.sp)
+                                about(part, theme)?.let { Text(it, color = p.faint, fontSize = 13.sp, lineHeight = 18.sp) }
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = p.accentInk, uncheckedColor = p.mute, checkmarkColor = p.bg))
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            if (choosing) {
+                SheetAction(if (ticked.isEmpty() && theme != null) "Turn off $name" else "Apply selected", main = true, enabled = ticked.isNotEmpty() || AppTheme.parts.values.any { it.id == theme?.id }) { apply(ticked) }
+            } else {
+                SheetAction("Apply all", main = true) { apply(list.toSet()) }
+                Spacer(Modifier.height(10.dp))
+                SheetAction("Choose what to apply", main = false) { choosing = true }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetAction(label: String, main: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .alpha(if (enabled) 1f else 0.4f)
+            .clip(RoundedCornerShape(26.dp))
+            .background(if (main) p.accent else p.field)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = if (main) p.onAccent else p.text, fontSize = 16.sp, fontWeight = FontWeight.Medium) }
 }
 
 /** Settings › Appearance: the look in use, themes to pick from, and your own. */
 @Composable
 internal fun AppearancePage(ui: UiState, onThemes: () -> Unit, onMake: () -> Unit) {
     val p = LocalPalette.current
-    val now = AppTheme.current
+    val themes = AppTheme.themes
     Row(
         Modifier
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 18.dp)
@@ -91,28 +238,38 @@ internal fun AppearancePage(ui: UiState, onThemes: () -> Unit, onMake: () -> Uni
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
-            ThemePicture(ui, now, Modifier.width(44.dp).clip(RoundedCornerShape(8.dp)))
+            ThemePicture(
+                ui,
+                AppTheme.of(ThemePart.START),
+                Modifier.width(44.dp).clip(RoundedCornerShape(8.dp)),
+                bar = AppTheme.of(ThemePart.BAR),
+                colors = AppTheme.of(ThemePart.COLORS),
+                font = AppTheme.of(ThemePart.FONT),
+            )
             // Nothing in the little picture itself reacts.
             Box(Modifier.matchParentSize().clickable(onClick = onThemes))
         }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text("In use", color = p.faint, fontSize = 14.sp)
-            Text(now?.name ?: "SonderWeb", color = p.text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (now != null && now.author.isNotEmpty()) Text("by " + now.author, color = p.faint, fontSize = 13.sp, maxLines = 1)
+            Text(inUse(), color = p.text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            when {
+                themes.size > 1 -> Text(themes.joinToString(", ") { it.name }, color = p.faint, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                themes.size == 1 && themes[0].author.isNotEmpty() -> Text("by " + themes[0].author, color = p.faint, fontSize = 13.sp, maxLines = 1)
+            }
         }
-        if (now != null) {
+        if (themes.isNotEmpty()) {
             Text(
                 "Turn off",
                 color = p.accentInk,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { pick(ui, null) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { turnOff(ui) }.padding(horizontal = 12.dp, vertical = 10.dp),
             )
         }
     }
 
-    BigCard("Community themes", "Change how the whole browser looks with one tap", onThemes) {
+    BigCard("Community themes", "Change how the whole browser looks, or only parts of it", onThemes) {
         // Three of them, fanned out.
         val fan = listOf(SonderThemes.Thumbline, SonderThemes.Sidecar, SonderThemes.Cartridge)
         val w = 116.dp
@@ -191,11 +348,13 @@ private fun BigCard(title: String, sub: String, onClick: () -> Unit, picture: @C
     }
 }
 
-/** Settings › Appearance › Community themes: tap one and the whole browser changes. */
+/** Settings › Appearance › Community themes: tap one, then all of it or only some parts. */
 @Composable
 internal fun ThemesPage(ui: UiState) {
     val p = LocalPalette.current
-    val now = AppTheme.current
+    // The one you tapped; [null] inside is SonderWeb's own look.
+    var asking by remember { mutableStateOf<List<ThemeSpec?>>(emptyList()) }
+    asking.forEach { ThemeSheet(ui, it) { asking = emptyList() } }
     GroupTitle("Official")
     (listOf<ThemeSpec?>(null) + SonderThemes.all).chunked(2).forEach { line ->
         Row(
@@ -203,7 +362,7 @@ internal fun ThemesPage(ui: UiState) {
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             line.forEach { t ->
-                val on = if (t == null) now == null else now?.id == t.id
+                val on = if (t == null) AppTheme.parts.isEmpty() else AppTheme.themes.any { it.id == t.id && it.author == t.author }
                 val shape = RoundedCornerShape(20.dp)
                 Column(Modifier.weight(1f)) {
                     Box(Modifier.fillMaxWidth().clip(shape).border(if (on) 3.dp else 1.dp, if (on) p.accentInk else p.line, shape)) {
@@ -214,7 +373,7 @@ internal fun ThemesPage(ui: UiState) {
                                 contentAlignment = Alignment.Center,
                             ) { Icon(Icons.Outlined.Check, "In use", tint = p.onAccent, modifier = Modifier.size(18.dp)) }
                         }
-                        Box(Modifier.matchParentSize().clickable { pick(ui, t) })
+                        Box(Modifier.matchParentSize().clickable { if (t != null || AppTheme.parts.isNotEmpty()) asking = listOf(t) })
                     }
                     Text(
                         t?.name ?: "SonderWeb",
@@ -244,7 +403,7 @@ internal fun ThemesPage(ui: UiState) {
 /** On Make your own while a theme is on: why some choices don't show, and the way back. */
 @Composable
 internal fun ThemeInTheWay(ui: UiState) {
-    val now = AppTheme.current ?: return
+    if (AppTheme.parts.isEmpty()) return
     val p = LocalPalette.current
     Row(
         Modifier
@@ -256,7 +415,7 @@ internal fun ThemeInTheWay(ui: UiState) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "${now.name} is on. Its own colours, font and address bar are used instead of the ones here.",
+            inUse() + " is on. The parts it covers are used instead of the choices here.",
             color = p.text,
             fontSize = 14.sp,
             lineHeight = 19.sp,
@@ -267,7 +426,7 @@ internal fun ThemeInTheWay(ui: UiState) {
             color = p.accentInk,
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
-            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { pick(ui, null) }.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { turnOff(ui) }.padding(horizontal = 12.dp, vertical = 10.dp),
         )
     }
 }
@@ -282,32 +441,36 @@ private fun androidx.compose.ui.graphics.Color.argb(): Int =
 
 /**
  * The theme's real start page and bar, drawn small (null: SonderWeb's own look, as you've set it).
- * [modifier] gives it a width; the height follows.
+ * [modifier] gives it a width; the height follows. The rest can come from other themes.
  */
 @Composable
-private fun ThemePicture(ui: UiState, theme: ThemeSpec?, modifier: Modifier) {
+private fun ThemePicture(
+    ui: UiState,
+    start: ThemeSpec?,
+    modifier: Modifier,
+    bar: ThemeSpec? = start,
+    colors: ThemeSpec? = start,
+    font: ThemeSpec? = start,
+) {
     val prefs = Browser.prefs
-    val palette = theme?.let { paletteOf(it) } ?: paletteFor(prefs.theme, prefs.pureBlack)
+    val palette = colors?.let { paletteOf(it) } ?: paletteFor(prefs.theme, prefs.pureBlack)
     BoxWithConstraints(modifier.aspectRatio(PHONE_W / PHONE_H)) {
         val scale = maxWidth.value / PHONE_W
         CompositionLocalProvider(
             LocalPalette provides palette,
-            LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = fontOf(theme)),
+            LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = fontOf(font)),
         ) {
             Scaled(scale) {
                 Box(Modifier.fillMaxSize().background(palette.bg)) {
-                    if (theme != null) {
-                        ThemeStart(ui, null, theme, small = true)
-                        var barPx by remember(theme.id) { mutableIntStateOf(0) }
-                        val main = theme.mainStrip
-                        Box(Modifier.align(theme.stripSpot(main)).onSizeChanged { barPx = it.height }) { ThemeStrip(ui, null, theme, main) }
-                        ThemeStrips(ui, null, theme, bottomPx = if (main.edge == com.verisonder.sonderweb.core.Edge.BOTTOM) barPx else 0, away = { 0f }) { }
-                    } else {
-                        val tab = Browser.tabs.firstOrNull { !it.isPrivate }
-                        if (tab != null) {
-                            StartPage(ui, preview = tab, theme = null)
-                            StartControls(ui, tab, Modifier.align(Alignment.BottomEnd).padding(14.dp))
-                        }
+                    val tab = Browser.tabs.firstOrNull { !it.isPrivate }
+                    if (start != null) ThemeStart(ui, null, start, bar, small = true) else if (tab != null) StartPage(ui, preview = tab, theme = null)
+                    if (bar != null) {
+                        var barPx by remember(bar.id) { mutableIntStateOf(0) }
+                        val main = bar.mainStrip
+                        Box(Modifier.align(bar.stripSpot(main)).onSizeChanged { barPx = it.height }) { ThemeStrip(ui, null, bar, main) }
+                        ThemeStrips(ui, null, bar, bottomPx = if (main.edge == Edge.BOTTOM) barPx else 0, away = { 0f }) { }
+                    } else if (tab != null) {
+                        StartControls(ui, tab, Modifier.align(Alignment.BottomEnd).padding(14.dp))
                     }
                 }
             }

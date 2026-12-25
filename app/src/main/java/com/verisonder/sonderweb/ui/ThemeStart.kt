@@ -103,9 +103,10 @@ private fun ThemeSpec.room(edge: Edge): Dp {
 }
 
 /** The start page as a theme lays it out. What you switched off in Settings › Start page (clock,
- *  shortcuts) stays off. [small]: drawn on a card, without the extra rows. */
+ *  shortcuts) stays off. [bar]: the theme the bar comes from (null: SonderWeb's own, whose buttons
+ *  sit in the bottom corners here). [small]: drawn on a card, without the extra rows. */
 @Composable
-internal fun ThemeStart(ui: UiState, tab: Tab?, look: ThemeSpec, small: Boolean) {
+internal fun ThemeStart(ui: UiState, tab: Tab?, look: ThemeSpec, bar: ThemeSpec?, small: Boolean) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     val prefs = Browser.prefs
@@ -130,11 +131,11 @@ internal fun ThemeStart(ui: UiState, tab: Tab?, look: ThemeSpec, small: Boolean)
     // Drawn small it has no camera hole or gesture bar to keep clear of.
     val hole = with(d) { WindowInsets.displayCutout.getTop(this).toDp() }
     val gesture = with(d) { WindowInsets.navigationBars.getBottom(this).toDp() }
-    val top = (if (small) 0.dp else hole) + look.room(Edge.TOP)
-    val bottom = (if (small) 0.dp else gesture) + look.room(Edge.BOTTOM)
+    val top = (if (small) 0.dp else hole) + (bar?.room(Edge.TOP) ?: 0.dp)
+    val bottom = (if (small) 0.dp else gesture) + (bar?.room(Edge.BOTTOM) ?: 72.dp)
     // A dock leaves its side free for itself.
-    val right = if (look.strips.any { it.edge == Edge.RIGHT }) look.room(Edge.RIGHT) else 0.dp
-    val left = if (look.strips.any { it.edge == Edge.LEFT }) look.room(Edge.LEFT) else 0.dp
+    val right = bar?.room(Edge.RIGHT) ?: 0.dp
+    val left = bar?.room(Edge.LEFT) ?: 0.dp
 
     val sites: @Composable ColumnScope.() -> Unit = {
         if (prefs.showShortcuts) {
@@ -344,7 +345,13 @@ internal fun ThemeArt(look: ThemeSpec, modifier: Modifier, sun: Boolean, moves: 
     val art = look.start.art
     if (art == StartArt.NONE) return
     val p = LocalPalette.current
-    val c = if (look.start.artColor == 0) p.line else Color(look.start.artColor)
+    // With colours from somewhere else, the drawing takes those: its own could swallow the text.
+    val own = p.bg == Color(look.colors.bg)
+    val c = when {
+        !own -> if (art == StartArt.WAVES) lerp(p.bg, p.accent, 0.3f) else p.field
+        look.start.artColor == 0 -> p.line
+        else -> Color(look.start.artColor)
+    }
     Canvas(if (moves && art == StartArt.DISC) modifier.drift() else modifier) {
         val w = size.width
         val h = size.height

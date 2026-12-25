@@ -80,14 +80,16 @@ import com.verisonder.sonderweb.browser.Printing
 import com.verisonder.sonderweb.browser.Translate
 import com.verisonder.sonderweb.browser.Ublock
 import com.verisonder.sonderweb.core.MenuItem
-import com.verisonder.sonderweb.core.ThemeSpec
+import com.verisonder.sonderweb.core.ThemePart
 import com.verisonder.sonderweb.core.UrlText
 import com.verisonder.sonderweb.data.Shortcut
 
 /** The ⋮ menu, Brave-style: a big rounded card, a plain list with icons, page actions as round
  *  buttons. Settings › Tabs › Grouped menu: a sheet from the bottom like Firefox's instead. */
 @Composable
-fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean, look: ThemeSpec? = null) {
+fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean) {
+    // The theme the menu comes from, whatever the bar's is.
+    val look = if (tab.isPrivate) null else com.verisonder.sonderweb.data.AppTheme.of(ThemePart.MENU)
     val p = LocalPalette.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val web = UrlText.isWeb(tab.url)
@@ -263,7 +265,7 @@ fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean, look: ThemeSpec? = null) {
                     Browser.newTab(null, isPrivate = true)
                 })
             }
-            ThemeMenu(ui, tab, look, top, nav + page + extensions + app + jumps + more, close)
+            ThemeMenu(ui, tab, look, com.verisonder.sonderweb.data.AppTheme.of(ThemePart.BAR), top, nav + page + extensions + app + jumps + more, close)
             return@Unscaled
         }
         if (remember(ui.menu) { Browser.prefs.menuGrid }) {

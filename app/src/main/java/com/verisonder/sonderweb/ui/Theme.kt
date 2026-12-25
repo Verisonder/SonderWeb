@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import com.verisonder.sonderweb.R
 import com.verisonder.sonderweb.core.ThemeFont
+import com.verisonder.sonderweb.core.ThemePart
 import com.verisonder.sonderweb.core.ThemeSpec
 import com.verisonder.sonderweb.data.AppTheme
 
@@ -123,7 +124,7 @@ private val Bricolage = FontFamily(
 )
 
 /** The font of the app's own screens: the theme's, else Inter or the phone's font (see [AppFont]). */
-val Inter: FontFamily get() = fontOf(AppTheme.current)
+val Inter: FontFamily get() = fontOf(AppTheme.of(ThemePart.FONT))
 
 /** The font of [theme] (null: the app's own look). */
 fun fontOf(theme: ThemeSpec?): FontFamily = when (theme?.font) {

@@ -1,6 +1,7 @@
 package com.verisonder.sonderweb.data
 
 import com.verisonder.sonderweb.core.BarItem
+import com.verisonder.sonderweb.core.BehaviorSpec
 import com.verisonder.sonderweb.core.ClockStyle
 import com.verisonder.sonderweb.core.Edge
 import com.verisonder.sonderweb.core.Fill
@@ -33,7 +34,9 @@ object ThemeFile {
     private const val FORMAT = 1
     private const val MAX_CHARS = 64 * 1024
 
-    fun write(t: ThemeSpec): String = JSONObject()
+    fun write(t: ThemeSpec): String = json(t).toString(2)
+
+    internal fun json(t: ThemeSpec): JSONObject = JSONObject()
         .put("sonderweb_theme", FORMAT)
         .put("id", t.id)
         .put("name", t.name)
@@ -72,7 +75,9 @@ object ThemeFile {
             JSONObject().put("blocks", names(blocks)).put("clock", clock.name).put("sites", sites.name).put("art", art.name)
                 .put("art_color", if (artColor == 0) "" else hex(artColor)).put("sites_low", sitesLow)
         })
-        .toString(2)
+        .put("behavior", with(t.behavior) {
+            JSONObject().put("swipe_up_tabs", swipeUpTabs).put("hold_to_copy", holdToCopy).put("jumps", jumps)
+        })
 
     /** The theme in [text], or null when it isn't one (or needs a newer SonderWeb). */
     fun read(text: String): ThemeSpec? {
@@ -131,6 +136,9 @@ object ThemeFile {
                 artColor = if (start.optString("art_color").isEmpty()) 0 else color(start, "art_color"),
                 sitesLow = start.optBoolean("sites_low"),
             ),
+            behavior = (o.optJSONObject("behavior") ?: JSONObject()).let {
+                BehaviorSpec(it.optBoolean("swipe_up_tabs"), it.optBoolean("hold_to_copy"), it.optBoolean("jumps"))
+            },
         ).safe()
     }
 

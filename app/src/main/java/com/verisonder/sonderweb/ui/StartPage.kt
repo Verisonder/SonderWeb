@@ -237,7 +237,7 @@ private fun startLook(ui: UiState): StartLook {
 fun StartPage(
     ui: UiState,
     preview: com.verisonder.sonderweb.browser.Tab? = null,
-    theme: com.verisonder.sonderweb.core.ThemeSpec? = com.verisonder.sonderweb.data.AppTheme.current,
+    theme: com.verisonder.sonderweb.core.ThemeSpec? = com.verisonder.sonderweb.data.AppTheme.of(com.verisonder.sonderweb.core.ThemePart.START),
 ) {
     val tab = preview ?: Browser.current ?: return
     if (tab.isPrivate) {
@@ -245,7 +245,7 @@ fun StartPage(
         return
     }
     if (theme != null) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides paletteOf(theme)) { ThemeStart(ui, tab, theme, small = preview != null) }
+        ThemeStart(ui, tab, theme, bar = com.verisonder.sonderweb.data.AppTheme.of(com.verisonder.sonderweb.core.ThemePart.BAR), small = preview != null)
         return
     }
     val look = startLook(ui)

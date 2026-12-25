@@ -668,11 +668,13 @@ private fun MakePage(ui: UiState) {
             phoneFont = false
             prefs.phoneFont = false
             com.verisonder.sonderweb.ui.AppFont.phone = false
+            com.verisonder.sonderweb.data.AppTheme.dress()
         }
         Choice("Phone's font", phoneFont, "The font your phone uses, like Firefox") {
             phoneFont = true
             prefs.phoneFont = true
             com.verisonder.sonderweb.ui.AppFont.phone = true
+            com.verisonder.sonderweb.data.AppTheme.dress()
         }
     }
 

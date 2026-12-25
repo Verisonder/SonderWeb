@@ -120,7 +120,7 @@ fun TabsScreen(ui: UiState) {
     }
 
     // A theme lays the tabs out its own way (not while you're in a private tab).
-    val look = if (Browser.current?.isPrivate == true) null else com.verisonder.sonderweb.data.AppTheme.current
+    val look = if (Browser.current?.isPrivate == true) null else com.verisonder.sonderweb.data.AppTheme.of(com.verisonder.sonderweb.core.ThemePart.TABS)
     if (look != null) {
         ThemeTabs(ui, look, list, grid, accent, privateMode, onPrivate = { privateMode = it }) {
             if (remote.isNotEmpty()) {

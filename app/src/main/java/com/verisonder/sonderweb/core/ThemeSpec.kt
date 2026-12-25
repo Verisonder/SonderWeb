@@ -24,9 +24,26 @@ data class ThemeSpec(
     val menu: MenuSpec = MenuSpec(),
     val tabs: TabsSpec = TabsSpec(),
     val start: StartSpec = StartSpec(),
+    val behavior: BehaviorSpec = BehaviorSpec(),
 ) {
     /** The strip with the address: the bar that typing and Find in page open from. */
     val mainStrip: StripSpec get() = strips.first { s -> s.pieces.any { BarItem.ADDRESS in it } }
+}
+
+/** What can be taken from a theme on its own. A bar, menu, tab list and start page each bring their
+ *  own shapes and icons. */
+enum class ThemePart { COLORS, FONT, BAR, MENU, TABS, START, BEHAVIOR, WIDGET }
+
+/** Long presses and swipes the theme is made for; false leaves yours as they are. */
+data class BehaviorSpec(
+    /** Swipe the bar up for the tab list. */
+    val swipeUpTabs: Boolean = false,
+    /** Hold the address and let go to copy the link. */
+    val holdToCopy: Boolean = false,
+    /** Bottom and Top of the page in the menu. */
+    val jumps: Boolean = false,
+) {
+    val any: Boolean get() = swipeUpTabs || holdToCopy || jumps
 }
 
 /** Colours as 0xAARRGGBB. */

@@ -429,7 +429,12 @@ class Prefs(context: Context) {
         get() = sp.getInt("accent", 0)
         set(v) = sp.edit().putInt("accent", v).apply()
 
-    /** Settings › Appearance: the theme in use, as its file's text; empty = SonderWeb's own look. */
+    /** Swipes and long presses a theme switched on (they go off again with it). */
+    var lookSwitched: Set<String>
+        get() = sp.getStringSet("look_switched", emptySet())?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet("look_switched", v).apply()
+
+    /** Settings › Appearance: the themes in use and their parts; empty = SonderWeb's own look. */
     var look: String
         get() = sp.getString("look", "") ?: ""
         set(v) = sp.edit().putString("look", v).apply()
