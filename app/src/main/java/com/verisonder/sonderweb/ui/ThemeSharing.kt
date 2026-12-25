@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -31,6 +32,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,15 +78,18 @@ internal fun ThemeEntry(ui: UiState, t: ThemeSpec?, by: String, modifier: Modifi
             }
             Box(Modifier.matchParentSize().clickable(onClick = onClick))
         }
-        Text(
-            t?.name ?: "SonderWeb",
-            color = p.text,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 4.dp, top = 10.dp),
-        )
+        Row(Modifier.padding(start = 4.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                t?.name ?: "SonderWeb",
+                color = p.text,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (shared == null && isOfficial(t)) Verified(16)
+        }
         if (by.isNotEmpty()) Text(
             by,
             color = p.faint,
@@ -96,6 +101,19 @@ internal fun ThemeEntry(ui: UiState, t: ThemeSpec?, by: String, modifier: Modifi
         if (shared != null) Average(shared, Modifier.padding(start = 3.dp, top = 4.dp))
     }
 }
+
+/** Whether [t] is one that comes with the app (null: its own look). A shared one never is, whatever
+ *  it calls itself: only the app itself puts the badge there. */
+internal fun isOfficial(t: ThemeSpec?): Boolean = t == null || SonderThemes.all.any { it.id == t.id && it.author == t.author }
+
+/** The badge beside an official theme's name. */
+@Composable
+internal fun Verified(size: Int) {
+    Icon(Icons.Filled.Verified, "Official", tint = LocalPalette.current.accentInk, modifier = Modifier.padding(start = 6.dp).size(size.dp))
+}
+
+/** A theme in the list: one people shared, or ours ([theme] null: SonderWeb's own look). */
+internal class Listed(val theme: ThemeSpec?, val shared: SharedTheme? = null)
 
 /** A star, the average and how many people it's from. */
 @Composable
@@ -152,12 +170,10 @@ internal fun YourRow(ui: UiState, onMaker: (String) -> Unit) {
     if (signingIn) SignIn(ui, { signingIn = false }) { }
 }
 
-/** On the Community page, under our own: the themes people shared. */
+/** The Community page's list: ours and everyone's together. */
 @Composable
-internal fun SharedThemes(ui: UiState, onMaker: (String) -> Unit, onPick: (SharedTheme) -> Unit) {
-    if (!Community.open) return
+internal fun AllThemes(ui: UiState, onMaker: (String) -> Unit, onPick: (Listed) -> Unit) {
     val p = LocalPalette.current
-    LaunchedEffect(Unit) { Community.load() }
     // One of yours is being checked: it shows up by itself once it's through.
     val waiting = Community.sent.any { it.why == null }
     LaunchedEffect(waiting) {
@@ -170,17 +186,21 @@ internal fun SharedThemes(ui: UiState, onMaker: (String) -> Unit, onPick: (Share
     val most = SharedView.most
     val all = Community.themes
     val list = remember(all, newest) {
+        val ours = SonderThemes.all.map { Listed(it) }
         val seen = all.filter { !it.hidden }
-        if (newest) seen.sortedByDescending { it.n } else seen.sortedWith(compareByDescending<SharedTheme> { it.rank }.thenByDescending { it.n })
+        // SonderWeb's own look is always first: it's the way back.
+        listOf(Listed(null)) + if (newest) {
+            seen.sortedByDescending { it.n }.map { Listed(it.theme, it) } + ours
+        } else {
+            // Ours have no stars, so well liked ones go before them and the rest after.
+            val (liked, rest) = seen.sortedWith(compareByDescending<SharedTheme> { it.rank }.thenByDescending { it.n }).partition { it.rank > 3.5f }
+            liked.map { Listed(it.theme, it) } + ours + rest.map { Listed(it.theme, it) }
+        }
     }
 
-    Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { GroupTitle("Community") }
-        if (list.size > 1) Segmented(listOf("Top", "New"), if (newest) 1 else 0, p.accent) { SharedView.newest = it == 1 }
-    }
     Community.sent.forEach { s ->
         Row(
-            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).fillMaxWidth().settingsCard(18.dp).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp).fillMaxWidth().settingsCard(18.dp).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
@@ -193,8 +213,15 @@ internal fun SharedThemes(ui: UiState, onMaker: (String) -> Unit, onPick: (Share
     if (Community.isOwner) {
         val reported = all.filter { it.hidden }
         if (reported.isNotEmpty()) {
-            Text("Reported", color = p.danger, fontSize = 15.sp, modifier = Modifier.padding(start = 32.dp, bottom = 12.dp))
-            Grid(ui, reported, onMaker, onPick)
+            Text("Reported", color = p.danger, fontSize = 15.sp, modifier = Modifier.padding(start = 32.dp, top = 16.dp, bottom = 12.dp))
+            Grid(ui, reported.map { Listed(it.theme, it) }, onMaker, onPick)
+        }
+    }
+    if (all.isEmpty()) {
+        Spacer(Modifier.height(16.dp))
+    } else {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), horizontalArrangement = Arrangement.End) {
+            Segmented(listOf("Top", "New"), if (newest) 1 else 0, p.accent) { SharedView.newest = it == 1 }
         }
     }
     Grid(ui, list.take(most), onMaker, onPick)
@@ -202,13 +229,13 @@ internal fun SharedThemes(ui: UiState, onMaker: (String) -> Unit, onPick: (Share
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Word("Show more", p.accentInk) { SharedView.most += PAGE } }
     }
     when {
+        !Community.open -> Unit
         all.isEmpty() && Community.loading -> Hint("Loading…")
         Community.failed -> Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { Hint("The latest themes couldn't be loaded.") }
             Word("Try again", p.accentInk) { Community.load(force = true) }
             Spacer(Modifier.width(12.dp))
         }
-        list.isEmpty() && Community.sent.isEmpty() -> Hint("Nothing here yet. Share one from Make your own.")
     }
     if (Community.isOwner && Community.banned.isNotEmpty()) {
         GroupTitle("Banned")
@@ -222,13 +249,16 @@ internal fun SharedThemes(ui: UiState, onMaker: (String) -> Unit, onPick: (Share
 }
 
 @Composable
-private fun Grid(ui: UiState, list: List<SharedTheme>, onMaker: ((String) -> Unit)?, onPick: (SharedTheme) -> Unit) {
+private fun Grid(ui: UiState, list: List<Listed>, onMaker: ((String) -> Unit)?, onPick: (Listed) -> Unit) {
     list.chunked(2).forEach { line ->
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             line.forEach { t ->
-                val name = Community.nameOf(t.by)
-                // On someone's page every theme is theirs.
-                ThemeEntry(ui, t.theme, if (onMaker == null) "" else "by $name", Modifier.weight(1f), t, if (onMaker == null) null else ({ onMaker(name) })) { onPick(t) }
+                val name = t.shared?.let { Community.nameOf(it.by) } ?: SonderThemes.AUTHOR
+                // (When the order changes, a picture goes along with its theme.)
+                key(t.shared?.n ?: t.theme?.id ?: "own") {
+                    // On someone's page every theme is theirs.
+                    ThemeEntry(ui, t.theme, if (onMaker == null) "" else "by $name", Modifier.weight(1f), t.shared, if (onMaker == null) null else ({ onMaker(name) })) { onPick(t) }
+                }
             }
             if (line.size == 1) Spacer(Modifier.weight(1f))
         }
@@ -293,17 +323,7 @@ internal fun MakerPage(ui: UiState, name: String, onBack: () -> Unit) {
         }
     }
 
-    if (official.isNotEmpty()) {
-        GroupTitle("Official")
-        official.chunked(2).forEach { line ->
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                line.forEach { t -> ThemeEntry(ui, t, "", Modifier.weight(1f)) { asking = t } }
-                if (line.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-    if (official.isNotEmpty() && shared.isNotEmpty()) GroupTitle("Community")
-    Grid(ui, shared, null) { picked = it }
+    Grid(ui, official.map { Listed(it) } + shared.map { Listed(it.theme, it) }, null) { if (it.shared != null) picked = it.shared else asking = it.theme }
     if (shared.isEmpty() && official.isEmpty()) Hint(if (you) "Nothing here yet. Share one from Make your own." else "Nothing shared yet.")
 
     if (banning) {

@@ -185,7 +185,10 @@ internal fun ThemeSheet(ui: UiState, theme: ThemeSpec?, shared: SharedTheme? = n
     }
     ModalBottomSheet(onDismissRequest = onDone, sheetState = state, containerColor = p.bg, contentColor = p.text, dragHandle = null) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 20.dp)) {
-            Text(name, color = p.text, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, color = p.text, fontSize = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false))
+                if (shared == null && isOfficial(theme)) Verified(20)
+            }
             val by = if (shared != null) Community.nameOf(shared.by) else theme?.author ?: SonderThemes.AUTHOR
             // (A theme of your own has no page to go to.)
             val open = onMaker?.takeIf { by.isNotEmpty() }
@@ -432,21 +435,9 @@ internal fun ThemesPage(ui: UiState, onMaker: (String) -> Unit) {
     var shared by remember { mutableStateOf<SharedTheme?>(null) }
     shared?.let { s -> ThemeSheet(ui, s.theme, Community.themes.firstOrNull { it.n == s.n } ?: s, onMaker) { shared = null } }
     YourRow(ui, onMaker)
-    GroupTitle("Official")
-    (listOf<ThemeSpec?>(null) + SonderThemes.all).chunked(2).forEach { line ->
-        Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            line.forEach { t ->
-                ThemeEntry(ui, t, "by " + (t?.author ?: SonderThemes.AUTHOR), Modifier.weight(1f), onMaker = { onMaker(SonderThemes.AUTHOR) }) {
-                    if (t != null || AppTheme.parts.isNotEmpty()) asking = listOf(t)
-                }
-            }
-            if (line.size == 1) Spacer(Modifier.weight(1f))
-        }
+    AllThemes(ui, onMaker) { t ->
+        if (t.shared != null) shared = t.shared else if (t.theme != null || AppTheme.parts.isNotEmpty()) asking = listOf(t.theme)
     }
-    SharedThemes(ui, onMaker) { shared = it }
     Hint("Private tabs always keep their own look.")
 }
 
