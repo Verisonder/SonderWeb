@@ -132,7 +132,7 @@ object AppTheme {
         val themes = parts.values.distinct()
         val which = JSONObject()
         parts.forEach { (part, t) -> which.put(part.name, themes.indexOf(t)) }
-        return JSONObject().put("version", 2).put("themes", JSONArray().also { a -> themes.forEach { a.put(ThemeFile.json(it)) } }).put("parts", which).toString()
+        return JSONObject().put("version", 3).put("themes", JSONArray().also { a -> themes.forEach { a.put(ThemeFile.json(it)) } }).put("parts", which).toString()
     }
 
     private fun read(text: String): Map<ThemePart, ThemeSpec> {
@@ -146,10 +146,16 @@ object AppTheme {
         }
         // Saved before themes had a search page: it goes with the colours.
         val old = o.optInt("version") < 2
+        // And before the start page's icons were a part of their own: they go with it.
+        val older = o.optInt("version") < 3
         val themes = (0 until list.length()).map { i -> ThemeFile.read(list.getJSONObject(i).toString())?.let { SonderThemes.latest(it) } }
         val which = o.getJSONObject("parts")
         return ThemePart.entries.mapNotNull { part ->
-            val from = if (part == ThemePart.SEARCH && old) ThemePart.COLORS else part
+            val from = when {
+                part == ThemePart.SEARCH && old -> ThemePart.COLORS
+                part == ThemePart.ICONS && older -> ThemePart.START
+                else -> part
+            }
             if (!which.has(from.name)) return@mapNotNull null
             themes.getOrNull(which.getInt(from.name))?.let { part to it }
         }.toMap()

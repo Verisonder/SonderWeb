@@ -1724,7 +1724,7 @@ private fun StartSettings(ui: UiState) {
         }
         if (shortcutsOn && has(StartBlock.SITES)) {
             // (Big words are the names already.)
-            if (start?.sites != SitesStyle.WORDS) Toggle("Shortcut names", "The site's name under each shortcut", names) {
+            if (AppTheme.of(ThemePart.ICONS)?.start?.sites != SitesStyle.WORDS) Toggle("Shortcut names", "The site's name under each shortcut", names) {
                 names = it
                 prefs.showShortcutNames = it
                 ui.themeVersion++

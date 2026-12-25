@@ -243,6 +243,8 @@ fun StartPage(
     ui: UiState,
     preview: com.verisonder.sonderweb.browser.Tab? = null,
     theme: com.verisonder.sonderweb.core.ThemeSpec? = com.verisonder.sonderweb.data.AppTheme.of(com.verisonder.sonderweb.core.ThemePart.START),
+    /** The theme your sites are drawn like. */
+    icons: com.verisonder.sonderweb.core.ThemeSpec? = com.verisonder.sonderweb.data.AppTheme.of(com.verisonder.sonderweb.core.ThemePart.ICONS),
 ) {
     val tab = preview ?: Browser.current ?: return
     if (tab.isPrivate) {
@@ -250,7 +252,7 @@ fun StartPage(
         return
     }
     if (theme != null) {
-        ThemeStart(ui, tab, theme, bar = com.verisonder.sonderweb.data.AppTheme.of(com.verisonder.sonderweb.core.ThemePart.BAR), small = preview != null)
+        ThemeStart(ui, tab, theme, bar = com.verisonder.sonderweb.data.AppTheme.of(com.verisonder.sonderweb.core.ThemePart.BAR), small = preview != null, icons = icons)
         return
     }
     val look = startLook(ui)
@@ -260,13 +262,13 @@ fun StartPage(
                 Image(w, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 if (look.dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = look.dim)))
             }
-            StartPageBody(ui, preview, ownBackground = false)
+            StartPageBody(ui, preview, ownBackground = false, icons = icons)
         }
     }
 }
 
 @Composable
-private fun StartPageBody(ui: UiState, preview: com.verisonder.sonderweb.browser.Tab?, ownBackground: Boolean = true) {
+private fun StartPageBody(ui: UiState, preview: com.verisonder.sonderweb.browser.Tab?, ownBackground: Boolean = true, icons: com.verisonder.sonderweb.core.ThemeSpec? = null) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     // [preview]: drawn small on a card in the tab switcher.
@@ -394,7 +396,8 @@ private fun StartPageBody(ui: UiState, preview: com.verisonder.sonderweb.browser
                 }
 
                 Spacer(Modifier.height(30.dp))
-                if (prefs.showShortcuts) ShortcutGrid(
+                if (prefs.showShortcuts) Sites(
+                    icons,
                     shortcuts,
                     onOpen = { Browser.load(tab, it.url) },
                     onEdit = { editing = it },

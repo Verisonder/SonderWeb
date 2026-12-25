@@ -52,7 +52,7 @@ data class ThemeSpec(
 
 /** What can be taken from a theme on its own. A bar, menu, tab list and start page each bring their
  *  own shapes and icons. */
-enum class ThemePart { COLORS, FONT, BAR, MENU, TABS, START, SETTINGS, BEHAVIOR, WIDGET, SEARCH }
+enum class ThemePart { COLORS, FONT, BAR, MENU, TABS, START, ICONS, SETTINGS, BEHAVIOR, WIDGET, SEARCH }
 
 /** Long presses and swipes the theme is made for; false leaves yours as they are. */
 data class BehaviorSpec(

@@ -87,7 +87,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.verisonder.sonderweb.browser.Browser
 import com.verisonder.sonderweb.core.Edge
+import com.verisonder.sonderweb.core.SitesStyle
 import com.verisonder.sonderweb.core.SonderThemes
+import com.verisonder.sonderweb.core.StartBlock
 import com.verisonder.sonderweb.core.ThemePart
 import com.verisonder.sonderweb.core.ThemeSpec
 import com.verisonder.sonderweb.data.AppTheme
@@ -136,6 +138,7 @@ internal fun offered(t: ThemeSpec?): List<ThemePart> = ThemePart.entries.filter 
     when {
         t == null -> part in AppTheme.parts
         part == ThemePart.BEHAVIOR -> t.behavior.any
+        part == ThemePart.ICONS -> StartBlock.SITES in t.start.blocks
         else -> true
     }
 }
@@ -147,6 +150,7 @@ private fun nameOf(part: ThemePart): String = when (part) {
     ThemePart.MENU -> "Menu"
     ThemePart.TABS -> "Tab list"
     ThemePart.START -> "Start page"
+    ThemePart.ICONS -> "Start page icons"
     ThemePart.SETTINGS -> "Settings"
     ThemePart.BEHAVIOR -> "Swipes and long presses"
     ThemePart.WIDGET -> "Search widget"
@@ -161,6 +165,7 @@ private fun about(part: ThemePart, t: ThemeSpec?): String? = when (part) {
             "jump to bottom or top in the menu".takeIf { b.jumps },
         ).joinToString(", ").replaceFirstChar { it.uppercase() }
     }
+    ThemePart.ICONS -> if (t?.start?.sites == SitesStyle.WORDS) "Your sites as big words" else null
     ThemePart.WIDGET -> if (t == null) null else "On your home screen, now or when you add it"
     ThemePart.SEARCH -> if (t == null) null else "DuckDuckGo's results"
     ThemePart.BAR -> if (t == null) null else "Where it sits, its buttons and the search box"
@@ -285,6 +290,7 @@ internal fun AppearancePage(ui: UiState, onThemes: () -> Unit, onMake: () -> Uni
                 bar = AppTheme.of(ThemePart.BAR),
                 colors = AppTheme.of(ThemePart.COLORS),
                 font = AppTheme.of(ThemePart.FONT),
+                icons = AppTheme.of(ThemePart.ICONS),
             )
             // Nothing in the little picture itself reacts.
             Box(Modifier.matchParentSize().clickable(onClick = onThemes))
@@ -559,6 +565,7 @@ internal fun ThemePicture(
     bar: ThemeSpec? = start,
     colors: ThemeSpec? = start,
     font: ThemeSpec? = start,
+    icons: ThemeSpec? = start,
     // In light or dark colours, like the browser itself.
     dark: Boolean = AppTheme.dark,
     /** How high the phone in it is, in dp: a lower one for a wide picture. */
@@ -568,6 +575,7 @@ internal fun ThemePicture(
     val prefs = Browser.prefs
     @Suppress("NAME_SHADOWING") val start = remember(start, dark) { start?.shown(dark) }
     @Suppress("NAME_SHADOWING") val bar = remember(bar, dark) { bar?.shown(dark) }
+    @Suppress("NAME_SHADOWING") val icons = remember(icons, dark) { icons?.shown(dark) }
     val palette = colors?.let { paletteOf(it.shown(dark)) } ?: paletteFor(prefs.theme, prefs.pureBlack)
     BoxWithConstraints(modifier.aspectRatio(PHONE_W / high)) {
         val scale = maxWidth.value / PHONE_W
@@ -579,7 +587,7 @@ internal fun ThemePicture(
                 // (The phone in the picture has no gesture bar or camera hole.)
                 Box(Modifier.fillMaxSize().background(palette.bg).consumeWindowInsets(WindowInsets.safeDrawing)) {
                     val tab = Browser.tabs.firstOrNull { !it.isPrivate }
-                    if (start != null) ThemeStart(ui, null, start, bar, small = true) else if (tab != null) StartPage(ui, preview = tab, theme = null)
+                    if (start != null) ThemeStart(ui, null, start, bar, small = true, icons = icons) else if (tab != null) StartPage(ui, preview = tab, theme = null, icons = icons)
                     if (bar != null) {
                         var barPx by remember(bar.id) { mutableIntStateOf(0) }
                         val main = bar.mainStrip

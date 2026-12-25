@@ -129,9 +129,10 @@ private fun ThemeSpec.room(edge: Edge): Dp {
 
 /** The start page as a theme lays it out. What you switched off in Settings › Start page (clock,
  *  shortcuts) stays off. [bar]: the theme the bar comes from (null: SonderWeb's own, whose buttons
- *  sit in the bottom corners here). [small]: drawn on a card, without the extra rows. */
+ *  sit in the bottom corners here). [small]: drawn on a card, without the extra rows. [icons]: the
+ *  theme your sites are drawn like (null: as SonderWeb has them). */
 @Composable
-internal fun ThemeStart(ui: UiState, tab: Tab?, look: ThemeSpec, bar: ThemeSpec?, small: Boolean) {
+internal fun ThemeStart(ui: UiState, tab: Tab?, look: ThemeSpec, bar: ThemeSpec?, small: Boolean, icons: ThemeSpec? = look) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
     val prefs = Browser.prefs
@@ -164,25 +165,21 @@ internal fun ThemeStart(ui: UiState, tab: Tab?, look: ThemeSpec, bar: ThemeSpec?
 
     val sites: @Composable ColumnScope.() -> Unit = {
         if (prefs.showShortcuts) {
-            when (look.start.sites) {
-                SitesStyle.WORDS -> Words(shortcuts, onOpen = { s -> tab?.let { Browser.load(it, s.url) } }, onEdit = { editing = it }, onAdd = { editing = -1 })
-                SitesStyle.TILES -> CompositionLocalProvider(LocalTileCorner provides look.surface.corner.coerceAtMost(26).dp, LocalSiteLook provides look) {
-                    ShortcutGrid(
-                        shortcuts,
-                        onOpen = { s -> tab?.let { Browser.load(it, s.url) } },
-                        onEdit = { editing = it },
-                        onRemove = { i ->
-                            prefs.shortcuts = shortcuts.filterIndexed { j, _ -> j != i }
-                            version++
-                        },
-                        onAdd = { editing = -1 },
-                        onReorder = { list ->
-                            prefs.shortcuts = list
-                            version++
-                        },
-                    )
-                }
-            }
+            Sites(
+                icons,
+                shortcuts,
+                onOpen = { s -> tab?.let { Browser.load(it, s.url) } },
+                onEdit = { editing = it },
+                onRemove = { i ->
+                    prefs.shortcuts = shortcuts.filterIndexed { j, _ -> j != i }
+                    version++
+                },
+                onAdd = { editing = -1 },
+                onReorder = { list ->
+                    prefs.shortcuts = list
+                    version++
+                },
+            )
         }
     }
 
@@ -331,6 +328,26 @@ private fun Clock(time: String, date: String?, look: ThemeSpec) {
                 Text(time, color = p.text, fontSize = 72.sp, lineHeight = 78.sp, fontFamily = digits, letterSpacing = (-4).sp, maxLines = 1)
                 if (date != null) Text(clearDigits(date, look), color = p.text, fontSize = 16.sp)
             }
+        }
+    }
+}
+
+/** Your sites on the start page, drawn as [look] has them; null: SonderWeb's own icons. */
+@Composable
+internal fun Sites(
+    look: ThemeSpec?,
+    shortcuts: List<Shortcut>,
+    onOpen: (Shortcut) -> Unit,
+    onEdit: (Int) -> Unit,
+    onRemove: (Int) -> Unit,
+    onAdd: () -> Unit,
+    onReorder: (List<Shortcut>) -> Unit,
+) {
+    when (look?.start?.sites) {
+        null -> ShortcutGrid(shortcuts, onOpen, onEdit, onRemove, onAdd, onReorder)
+        SitesStyle.WORDS -> Words(shortcuts, onOpen, onEdit, onAdd)
+        SitesStyle.TILES -> CompositionLocalProvider(LocalTileCorner provides look.surface.corner.coerceAtMost(26).dp, LocalSiteLook provides look) {
+            ShortcutGrid(shortcuts, onOpen, onEdit, onRemove, onAdd, onReorder)
         }
     }
 }
