@@ -452,7 +452,7 @@ private fun ShieldButton(tab: Tab) {
  * switch to it, all in one movement.
  */
 @Composable
-fun TabCountButton(count: Int, top: Boolean, width: androidx.compose.ui.unit.Dp = 44.dp, onClick: () -> Unit) {
+fun TabCountButton(count: Int, top: Boolean, width: androidx.compose.ui.unit.Dp = 44.dp, corner: androidx.compose.ui.unit.Dp = 5.dp, onClick: () -> Unit) {
     val p = LocalPalette.current
     val haptics = LocalHapticFeedback.current
     val tap by rememberUpdatedState(onClick)
@@ -493,7 +493,7 @@ fun TabCountButton(count: Int, top: Boolean, width: androidx.compose.ui.unit.Dp 
         Box(
             Modifier
                 .size(20.dp)
-                .border(1.8.dp, p.mute, RoundedCornerShape(5.dp)),
+                .border(1.8.dp, p.mute, RoundedCornerShape(corner)),
             contentAlignment = Alignment.Center,
         ) {
             // The number rolls: up when a tab opens, down when one closes.

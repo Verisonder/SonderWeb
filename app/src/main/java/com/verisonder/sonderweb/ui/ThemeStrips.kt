@@ -560,12 +560,12 @@ private fun StripButton(item: BarItem, ui: UiState, tab: Tab?, look: ThemeSpec, 
             // With names under them, every icon gets the same height, so the names line up.
             Box(if (s.labels) Modifier.height(30.dp).wrapContentSize(unbounded = true) else Modifier, contentAlignment = Alignment.Center) { when {
                 item == BarItem.TABS -> CompositionLocalProvider(LocalPalette provides p.copy(mute = p.text)) {
-                    TabCountButton(Browser.countFor(tab?.isPrivate ?: false), top = top, width = 42.dp) {
+                    TabCountButton(Browser.countFor(tab?.isPrivate ?: false), top = top, width = 42.dp, corner = look.surface.corner.coerceAtMost(5).dp) {
                         tab?.let { Delegates.capture(it) }
                         ui.panel = Panel.Tabs
                     }
                 }
-                own && tab != null -> if (s.labels) Scaled(0.72f) { ProfileHomeButton(ui, tab, top, plain = true) } else ProfileHomeButton(ui, tab, top)
+                own && tab != null -> if (s.labels) Scaled(0.72f) { ProfileHomeButton(ui, tab, top, plain = true, shape = faceOf(look)) } else ProfileHomeButton(ui, tab, top, shape = faceOf(look))
                 else -> Icon(
                     stripIcon(item, look.icons, stop = item == BarItem.RELOAD && tab?.loading == true),
                     if (s.labels) null else barName(item),

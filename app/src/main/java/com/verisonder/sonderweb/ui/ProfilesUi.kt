@@ -86,6 +86,12 @@ import com.verisonder.sonderweb.data.AppTheme
 import com.verisonder.sonderweb.data.Profile
 import com.verisonder.sonderweb.data.Profiles
 
+/** Pictures are round, but square in a theme with square corners. */
+internal fun faceOf(look: ThemeSpec?): Shape {
+    val corner = look?.surface?.corner ?: 99
+    return if (corner < 8) RoundedCornerShape(corner.dp) else CircleShape
+}
+
 /** A profile's picture, or its first letter on its colour. */
 @Composable
 fun ProfileAvatar(profile: Profile, size: Dp, modifier: Modifier = Modifier, shape: Shape = CircleShape) {
@@ -159,7 +165,7 @@ fun PrivateAvatar(size: Dp, modifier: Modifier = Modifier, shape: Shape = Circle
  *  In private tabs (profiles don't apply there) a tap asks before going to the start page: a
  *  stray tap must not lose the page you're on. */
 @Composable
-fun ProfileHomeButton(ui: UiState, tab: Tab, top: Boolean, plain: Boolean = false) {
+fun ProfileHomeButton(ui: UiState, tab: Tab, top: Boolean, plain: Boolean = false, shape: Shape = CircleShape) {
     val haptics = LocalHapticFeedback.current
     val p = LocalPalette.current
     var askHome by remember { mutableStateOf(false) }
@@ -181,7 +187,7 @@ fun ProfileHomeButton(ui: UiState, tab: Tab, top: Boolean, plain: Boolean = fals
             .padding(start = if (plain) 0.dp else 4.dp)
             .size(44.dp)
             .padding(2.dp)
-            .clip(CircleShape)
+            .clip(shape)
             .background(p.field)
             .pointerInput(tab, top) {
                 val slop = viewConfiguration.touchSlop
@@ -210,7 +216,7 @@ fun ProfileHomeButton(ui: UiState, tab: Tab, top: Boolean, plain: Boolean = fals
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (tab.isPrivate) PrivateAvatar(30.dp) else ProfileAvatar(Profiles.active, 30.dp)
+        if (tab.isPrivate) PrivateAvatar(30.dp, shape = shape) else ProfileAvatar(Profiles.active, 30.dp, shape = shape)
         NewTabBubble(pop, top, androidx.compose.material.icons.Icons.Outlined.Home, "Start page")
     }
     if (askHome) {
@@ -337,8 +343,7 @@ private fun SwitcherCard(ui: UiState, onAdd: () -> Unit) {
     val p = LocalPalette.current
     val look = if (Browser.current?.isPrivate == true) null else AppTheme.of(ThemePart.MENU)
     val corner = look?.surface?.corner?.coerceAtMost(28) ?: 22
-    // Square themes have square pictures.
-    val face: Shape = if (corner < 8) RoundedCornerShape(corner.dp) else CircleShape
+    val face = faceOf(look)
     // The margin sits inside the animated layer so the shadow is never cut off.
     val shape = RoundedCornerShape(corner.dp)
     Column(
@@ -449,7 +454,7 @@ fun ProfileDialog(existing: Profile?, onDone: (Profile?) -> Unit) {
         text = {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ProfileAvatar(Profile(id ?: "#new", name.ifBlank { "?" }, color), 56.dp)
+                    ProfileAvatar(Profile(id ?: "#new", name.ifBlank { "?" }, color), 56.dp, shape = faceOf(LocalSettingsLook.current))
                     Spacer(Modifier.width(14.dp))
                     Column {
                         TextButton({
@@ -569,7 +574,7 @@ internal fun ProfilesPage() {
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ProfileAvatar(pr, 40.dp)
+                ProfileAvatar(pr, 40.dp, shape = faceOf(LocalSettingsLook.current))
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(pr.name, color = p.text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
