@@ -99,6 +99,9 @@ import com.verisonder.sonderweb.BuildConfig
 import com.verisonder.sonderweb.browser.Browser
 import com.verisonder.sonderweb.browser.Ublock
 import com.verisonder.sonderweb.core.SearchEngines
+import com.verisonder.sonderweb.core.StartBlock
+import com.verisonder.sonderweb.core.StartArt
+import com.verisonder.sonderweb.core.SitesStyle
 import com.verisonder.sonderweb.core.SettingsStyle
 import com.verisonder.sonderweb.core.ThemePart
 import com.verisonder.sonderweb.data.AppTheme
@@ -132,6 +135,9 @@ private enum class Page(val title: String) {
 }
 
 /** Every setting by name, so the search box can find it. */
+/** On Settings › Start page only with SonderWeb's own start page. */
+private val ownStartOnly = setOf("Your name", "Greeting", "Clock position", "Start page layout", "Start page background", "Wallpaper")
+
 private val index: List<Pair<String, Page>> = (
     // Firefox Sync is in SonderWeb Sync only.
     if (BuildConfig.FIREFOX_SYNC) {
@@ -367,7 +373,9 @@ private fun MainPage(
 
     if (query.isNotBlank()) {
         val q = query.trim().lowercase()
-        val hits = index.filter { (name, pg) -> name.lowercase().contains(q) || pg.title.lowercase().contains(q) }
+        // What a theme's start page doesn't have isn't on its settings page either.
+        val gone = if (AppTheme.of(ThemePart.START) == null) emptySet() else ownStartOnly
+        val hits = index.filter { (name, pg) -> name !in gone && (name.lowercase().contains(q) || pg.title.lowercase().contains(q)) }
         GroupTitle("Results")
         if (hits.isEmpty()) {
             Hint("Nothing matches.")
@@ -1552,25 +1560,37 @@ private fun StartSettings(ui: UiState) {
     var results by remember { mutableStateOf<List<Place>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
 
-    GroupTitle("Show")
+    // A theme draws its own start page: only what's on it is here.
+    val theme = AppTheme.of(ThemePart.START)
+    val start = theme?.start
+    fun has(b: StartBlock) = start == null || b in start.blocks
+    val field = has(StartBlock.SEARCH)
+    // SonderWeb's own + is only there without a theme's bar.
+    val button = AppTheme.of(ThemePart.BAR) == null && field
+    var recent by remember { mutableStateOf(prefs.themeRecent) }
+    var moves by remember { mutableStateOf(prefs.themeMoves) }
+
+    GroupTitle(if (theme == null) "Show" else "Show in " + theme.name.ifBlank { "your theme" })
     Group {
-        Toggle("Clock and date", null, clock) {
+        val date = has(StartBlock.DATE)
+        if (has(StartBlock.CLOCK) || date) Toggle(if (!date) "Clock" else if (has(StartBlock.CLOCK)) "Clock and date" else "Date", null, clock) {
             clock = it
             prefs.showClock = it
             ui.themeVersion++
         }
-        Toggle("Greeting", null, greeting) {
+        if (theme == null) Toggle("Greeting", null, greeting) {
             greeting = it
             prefs.showGreeting = it
             ui.themeVersion++
         }
-        Toggle("Shortcuts", "Your sites under the search field, with their +", shortcutsOn) {
+        if (has(StartBlock.SITES)) Toggle("Shortcuts", if (theme == null) "Your sites under the search field, with their +" else "Your sites", shortcutsOn) {
             shortcutsOn = it
             prefs.showShortcuts = it
             ui.themeVersion++
         }
-        if (shortcutsOn) {
-            Toggle("Shortcut names", "The site's name under each shortcut", names) {
+        if (shortcutsOn && has(StartBlock.SITES)) {
+            // (Big words are the names already.)
+            if (start?.sites != SitesStyle.WORDS) Toggle("Shortcut names", "The site's name under each shortcut", names) {
                 names = it
                 prefs.showShortcutNames = it
                 ui.themeVersion++
@@ -1582,19 +1602,32 @@ private fun StartSettings(ui: UiState) {
             }
         }
         // One way to search always stays: the field and the + can't both be off.
-        Toggle("Search field", if (searchButton) "The search box under the clock" else "The search box under the clock. Turn on the Search button to hide it", searchField) {
-            if (!it && !searchButton) return@Toggle
+        if (field) Toggle("Search field", if (searchButton || !button) "The search box under the clock" else "The search box under the clock. Turn on the Search button to hide it", searchField) {
+            if (!it && !searchButton && button) return@Toggle
             searchField = it
             prefs.showSearchField = it
             ui.themeVersion++
         }
-        Toggle("Search button", if (searchField) "The + at the bottom that opens the search" else "The + at the bottom that opens the search. Turn on the Search field to hide it", searchButton) {
+        if (button) Toggle("Search button", if (searchField) "The + at the bottom that opens the search" else "The + at the bottom that opens the search. Turn on the Search field to hide it", searchButton) {
             if (!it && !searchField) return@Toggle
             searchButton = it
             prefs.showSearchButton = it
             ui.themeVersion++
         }
-        Toggle("Weather", "From Open-Meteo. Only the city you pick is sent.", weatherOn) {
+        if (start != null && StartBlock.RECENT in start.blocks) Toggle("Carry on", "The page you were on last", recent) {
+            recent = it
+            prefs.themeRecent = it
+            ui.themeVersion++
+        }
+        if (start?.art == StartArt.DOTS || start?.art == StartArt.DISC) {
+            val dots = start?.art == StartArt.DOTS
+            Toggle(if (dots) "Moving dots" else "Moving circle", if (dots) "They make room for your finger" else "It drifts slowly behind the page", moves) {
+                moves = it
+                prefs.themeMoves = it
+                ui.themeVersion++
+            }
+        }
+        if (date && (theme == null || clock)) Toggle("Weather", "From Open-Meteo. Only the city you pick is sent.", weatherOn) {
             weatherOn = it
             prefs.weatherOn = it
             if (!it) Weather.forget()
@@ -1607,10 +1640,10 @@ private fun StartSettings(ui: UiState) {
         }
     }
 
-    StartBackgroundSettings(ui)
+    if (theme == null) StartBackgroundSettings(ui)
 
-    GroupTitle("Layout")
-    Group {
+    if (theme == null) GroupTitle("Layout")
+    if (theme == null) Group {
         if (clock) {
             LiftSlider("Time and date", lift) { v ->
                 lift = v
@@ -1625,7 +1658,7 @@ private fun StartSettings(ui: UiState) {
         }
     }
 
-    if (greeting) {
+    if (greeting && theme == null) {
         GroupTitle("Your name")
         Column(Modifier.padding(horizontal = 16.dp)) {
             SettingsField(name, "Shown in the greeting") {
@@ -1636,7 +1669,7 @@ private fun StartSettings(ui: UiState) {
         }
     }
 
-    if (weatherOn) {
+    if (weatherOn && has(StartBlock.DATE) && (theme == null || clock)) {
         GroupTitle("Weather")
         Column(Modifier.padding(horizontal = 16.dp)) {
             Text(
@@ -1685,7 +1718,7 @@ private fun StartSettings(ui: UiState) {
             }
         }
     }
-    Hint("Add shortcuts with the + on the start page. Long-press one to edit or remove it.")
+    if (has(StartBlock.SITES)) Hint("Add shortcuts with the + on the start page. Long-press one to edit or remove it.")
     AdvancedStart(ui)
 }
 

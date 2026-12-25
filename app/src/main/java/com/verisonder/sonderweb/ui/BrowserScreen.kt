@@ -134,6 +134,12 @@ class UiState {
     var settingsPage by mutableStateOf<String?>(null)
 }
 
+/** The theme's start page has no search field, so the + is the way to search there. */
+internal fun startNeedsButton(): Boolean {
+    val t = com.verisonder.sonderweb.data.AppTheme.of(ThemePart.START) ?: return false
+    return com.verisonder.sonderweb.core.StartBlock.SEARCH !in t.start.blocks
+}
+
 /** This view, taken out of wherever it still is: when a screen is built anew, the new place can come
  *  before the old one has let go, and a view in two places stops the app. */
 internal fun <T : android.view.View> T.loose(): T = also { (it.parent as? android.view.ViewGroup)?.removeView(it) }
@@ -501,7 +507,7 @@ fun BrowserScreen(activity: MainActivity) {
                 }
                 // The (+) in the middle: search or type an address (can be turned off in Settings).
                 AnimatedVisibility(
-                    visible = startPage && !activity.fullView && remember(ui.themeVersion) { Browser.prefs.showSearchButton },
+                    visible = startPage && !activity.fullView && remember(ui.themeVersion) { Browser.prefs.showSearchButton || startNeedsButton() },
                     enter = fadeIn(tween(180)) + scaleIn(spring(dampingRatio = 0.75f, stiffness = 500f), initialScale = 0.85f),
                     exit = fadeOut(tween(120)) + scaleOut(tween(140), targetScale = 0.9f),
                     modifier = Modifier

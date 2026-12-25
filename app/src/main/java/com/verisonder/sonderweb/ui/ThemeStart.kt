@@ -186,10 +186,11 @@ internal fun ThemeStart(ui: UiState, tab: Tab?, look: ThemeSpec, bar: ThemeSpec?
         }
     }
 
-    val finger = rememberFinger(look)?.takeIf { !small }
+    val still = small || !prefs.themeMoves
+    val finger = rememberFinger(look)?.takeIf { !still }
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg).watched(finger)) {
         // Still in small pictures of it, and while a panel covers it.
-        ThemeArt(look, Modifier.fillMaxSize(), sun = true, moves = !small && ui.panel == Panel.None, finger = finger)
+        ThemeArt(look, Modifier.fillMaxSize(), sun = true, moves = !still && ui.panel == Panel.None, finger = finger)
         val room = (maxHeight - top - bottom).coerceAtLeast(0.dp)
         Column(
             Modifier
@@ -217,7 +218,7 @@ internal fun ThemeStart(ui: UiState, tab: Tab?, look: ThemeSpec, bar: ThemeSpec?
                         }
                         Spacer(Modifier.height(30.dp))
                     }
-                    StartBlock.SEARCH -> {
+                    StartBlock.SEARCH -> if (prefs.showSearchField) {
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -231,7 +232,7 @@ internal fun ThemeStart(ui: UiState, tab: Tab?, look: ThemeSpec, bar: ThemeSpec?
                         }
                         Spacer(Modifier.height(26.dp))
                     }
-                    StartBlock.RECENT -> if (!small) {
+                    StartBlock.RECENT -> if (!small && prefs.themeRecent) {
                         Recent(tab, look)
                         Spacer(Modifier.height(26.dp))
                     }

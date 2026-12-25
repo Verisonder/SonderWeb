@@ -274,7 +274,7 @@ private fun BoxScope.Full(
         enter = fadeIn(tween(140)) + slideInVertically(spring(dampingRatio = 0.9f, stiffness = 600f)) { it / 10 },
         exit = fadeOut(tween(140)) + slideOutVertically(tween(160)) { it / 12 },
     ) {
-        val finger = rememberFinger(look)
+        val finger = rememberFinger(look)?.takeIf { com.verisonder.sonderweb.browser.Browser.prefs.themeMoves }
         Box(Modifier.fillMaxSize().background(p.bg).watched(finger).clickable(interactionSource = null, indication = null) { }) {
             ThemeArt(look, Modifier.fillMaxSize(), sun = false, finger = finger)
             Column(Modifier.fillMaxSize().padding(top = insets.top, bottom = insets.bottom + 12.dp)) {

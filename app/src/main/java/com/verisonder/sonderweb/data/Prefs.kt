@@ -301,6 +301,16 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean("search_button", v).apply()
 
     /** The search field on the start page (under the clock). */
+    /** With a theme: the page you were on last, on the start page (for themes that have it). */
+    var themeRecent: Boolean
+        get() = sp.getBoolean("theme_recent", true)
+        set(v) = sp.edit().putBoolean("theme_recent", v).apply()
+
+    /** With a theme: what's drawn behind the start page may move (dots, the circle). */
+    var themeMoves: Boolean
+        get() = sp.getBoolean("theme_moves", true)
+        set(v) = sp.edit().putBoolean("theme_moves", v).apply()
+
     var showSearchField: Boolean
         get() = sp.getBoolean("search_field", true)
         set(v) = sp.edit().putBoolean("search_field", v).apply()
