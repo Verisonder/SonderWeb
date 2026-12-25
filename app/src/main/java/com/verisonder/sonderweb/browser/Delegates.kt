@@ -68,6 +68,7 @@ object Delegates {
             }
             tab.blockedBadge = ""
             Browser.saveSoon()
+            noteState(tab)
         }
 
         override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
@@ -147,6 +148,16 @@ object Delegates {
         }
     }
 
+    /**
+     * The engine tells which pages are behind and ahead only now and then: asked for just after
+     * you've moved on, so that back still works should the page have to be opened again.
+     */
+    private fun noteState(tab: Tab) {
+        Browser.main.postDelayed({
+            if (tab === Browser.current && tab.session.isOpen && UrlText.isWeb(tab.url)) runCatching { tab.session.flushSessionState() }
+        }, 300)
+    }
+
     private fun progress(tab: Tab) = object : ProgressDelegate {
         override fun onPageStart(session: GeckoSession, url: String) {
             if (url == "about:blank") return
@@ -178,6 +189,7 @@ object Delegates {
             if (success && !tab.isPrivate && Browser.prefs.saveHistory && UrlText.isWeb(tab.url)) {
                 Browser.historyOf(tab).visit(tab.url, tab.title)
             }
+            noteState(tab)
             capture(tab)
             // Pages often finish drawing their header just after loading. Loaded, yet nothing on
             // screen: the surface it draws into is stuck, which this look finds too.
@@ -320,9 +332,19 @@ object Delegates {
             // The new session's own empty first page isn't the start page.
             tab.loading = true
             tab.startedPage = false
+            // In the page's own colours until it's there again, not an empty screen.
+            tab.covered = true
             // With its back and forward pages, and where you were on it.
             val state = Browser.stateOf(tab)
-            if (state != null) tab.session.restoreState(state) else tab.session.loadUri(url)
+            if (state != null) {
+                tab.session.restoreState(state)
+            } else {
+                // Known only up to the page before this one: that one goes back in place, and this
+                // one is opened after it.
+                val before = tab.state?.takeIf { s -> runCatching { UrlText.isWeb(s[s.currentIndex].uri) }.getOrDefault(false) }
+                if (before != null) tab.session.restoreState(before)
+                tab.session.loadUri(url)
+            }
         }
     }
 

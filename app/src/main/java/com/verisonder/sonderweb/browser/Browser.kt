@@ -144,6 +144,11 @@ object Browser {
             .preferredColorScheme(colorScheme())
             .allowInsecureConnections(insecureMode())
             .build()
+        // Left to itself the engine gives every site a process of its own, started while you wait
+        // for the page. On some phones that new one also ends a few seconds after the page is
+        // there, and it loads all over again. The page processes are shared instead (each still
+        // shut off from the phone, and never shared with extensions).
+        settings.setWebContentIsolationStrategy(GeckoRuntimeSettings.STRATEGY_ISOLATE_NOTHING)
 
         Bar.setMode(prefs.barHide)
         runtime = GeckoRuntime.create(app, settings)
