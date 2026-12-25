@@ -221,8 +221,8 @@ object Community {
         repeat(14) {
             val out = ByteArrayOutputStream()
             bmp.compress(Bitmap.CompressFormat.JPEG, quality, out)
-            if (out.size() <= MAX_PICTURE && maxOf(bmp.width, bmp.height) <= 4096) return out.toByteArray()
-            if (quality > 60) {
+            if (out.size() <= MAX_PICTURE && maxOf(bmp.width, bmp.height) <= 4096 && bmp.width * bmp.height <= ThemeFiles.MAX_DOTS) return out.toByteArray()
+            if (quality > 60 && bmp.width * bmp.height <= ThemeFiles.MAX_DOTS) {
                 quality -= 8
             } else {
                 bmp = Bitmap.createScaledBitmap(bmp, (bmp.width * 0.8f).toInt().coerceAtLeast(1), (bmp.height * 0.8f).toInt().coerceAtLeast(1), true)
@@ -403,6 +403,8 @@ object Community {
         val c = connect(API + path)
         try {
             c.requestMethod = method
+            // The key goes to GitHub's own address and nowhere it might point to.
+            c.instanceFollowRedirects = false
             c.setRequestProperty("Accept", "application/vnd.github+json")
             c.setRequestProperty("Authorization", "Bearer $key")
             if (body != null) write(c, "application/json", body.toString())
@@ -418,6 +420,7 @@ object Community {
         val c = connect(url)
         try {
             c.requestMethod = "POST"
+            c.instanceFollowRedirects = false
             c.setRequestProperty("Accept", "application/json")
             write(c, "application/x-www-form-urlencoded", values.entries.joinToString("&") { it.key + "=" + URLEncoder.encode(it.value, "UTF-8") })
             check(c.responseCode == 200) { "GitHub said ${c.responseCode}" }

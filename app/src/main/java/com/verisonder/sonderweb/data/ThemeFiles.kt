@@ -29,6 +29,9 @@ import kotlinx.coroutines.withContext
  */
 object ThemeFiles {
     private const val MAX_FONT = 12 * 1024 * 1024
+
+    /** A shared picture has no more dots than this: a small file can hold a huge one, to fill the memory. */
+    const val MAX_DOTS = 8_000_000
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private fun folder(context: Context) = File(context.filesDir, "theme_files")
@@ -48,7 +51,7 @@ object ThemeFiles {
         if (MessageDigest.getInstance("SHA-1").digest(bytes).joinToString("") { "%02x".format(it) } + ".jpg" != name) return false
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outMimeType != "image/jpeg" || bounds.outWidth !in 1..4096 || bounds.outHeight !in 1..4096) return false
+        if (bounds.outMimeType != "image/jpeg" || bounds.outWidth !in 1..4096 || bounds.outHeight !in 1..4096 || bounds.outWidth * bounds.outHeight > MAX_DOTS) return false
         return runCatching {
             folder(context).mkdirs()
             val tmp = File.createTempFile("new", ".tmp", folder(context))
