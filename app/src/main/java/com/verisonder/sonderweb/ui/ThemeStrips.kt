@@ -94,6 +94,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -256,9 +257,14 @@ private fun BoxScope.Dock(ui: UiState, tab: Tab?, look: ThemeSpec, s: StripSpec,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             s.pieces.forEach { piece ->
+                val place = remember(left) { DockPlace(left) }
                 Column(
                     Modifier
                         .width(s.height.dp)
+                        .onGloballyPositioned {
+                            place.at = it.positionInWindow()
+                            place.size = it.size
+                        }
                         .surface(look.surface, s.corner.dp, p.bar, p.line)
                         .then(
                             // Swipe it down, or off its side: it folds into the corner.
@@ -292,7 +298,9 @@ private fun BoxScope.Dock(ui: UiState, tab: Tab?, look: ThemeSpec, s: StripSpec,
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    piece.forEach { StripButton(it, ui, tab, look, s, Modifier.size((s.height - 10).coerceIn(44, 52).dp)) }
+                    CompositionLocalProvider(LocalDock provides place) {
+                        piece.forEach { StripButton(it, ui, tab, look, s, Modifier.size((s.height - 10).coerceIn(44, 52).dp)) }
+                    }
                 }
             }
         }

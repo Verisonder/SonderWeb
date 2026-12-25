@@ -56,7 +56,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.composed
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import kotlin.math.roundToInt
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.window.PopupProperties
@@ -457,12 +459,14 @@ fun TabCountButton(count: Int, top: Boolean, width: androidx.compose.ui.unit.Dp 
     val haptics = LocalHapticFeedback.current
     val tap by rememberUpdatedState(onClick)
     val picker = rememberTabPicker(null, top)
+    picker.dock = LocalDock.current
 
     Box(
         Modifier
             .size(width = width, height = 44.dp)
             .clip(CircleShape)
             .onSizeChanged { picker.anchorH = it.height.toFloat() }
+            .onGloballyPositioned { picker.at = it.positionInWindow() }
             .pointerInput(picker) {
                 val slop = viewConfiguration.touchSlop
                 awaitEachGesture {
@@ -612,6 +616,14 @@ fun IconButtonSmall(icon: ImageVector, label: String, size: Int = 36, tint: andr
     }
 }
 
+/** Where a theme's dock is in the window: what opens from its buttons goes beside it. */
+class DockPlace(val left: Boolean) {
+    var at = androidx.compose.ui.geometry.Offset.Zero
+    var size = androidx.compose.ui.unit.IntSize.Zero
+}
+
+internal val LocalDock = androidx.compose.runtime.staticCompositionLocalOf<DockPlace?> { null }
+
 /**
  * Hold the address and a list of your open tabs pops out; slide onto one and let go to switch
  * to it, all in one movement (like holding the tabs button for a new tab).
@@ -623,9 +635,21 @@ class TabPicker(val top: Boolean, val rowPx: Float, val gapPx: Float, val padPx:
     var anchorH by mutableStateOf(0f)
     val listH get() = tabs.size * rowPx + 2 * padPx
 
-    /** Which row is under the finger ([y] relative to the address field), or -1. */
-    fun rowAt(y: Float): Int {
-        val listTop = if (top) anchorH + gapPx else -(gapPx + listH)
+    /** The dock the button is on, if it's on one, and where the button is in the window. */
+    var dock: DockPlace? = null
+    var at = androidx.compose.ui.geometry.Offset.Zero
+
+    /** The list's top, from the button's: over it, or beside a dock and ending where the dock ends. */
+    val listTop: Float
+        get() {
+            val d = dock ?: return if (top) anchorH + gapPx else -(gapPx + listH)
+            return (d.at.y + d.size.height - listH).coerceAtLeast(gapPx * 3) - at.y
+        }
+
+    /** Which row is under the finger ([x], [y] from the button's corner), or -1. */
+    fun rowAt(x: Float, y: Float): Int {
+        // Still on the dock: nothing picked yet, so letting go there changes nothing.
+        dock?.let { d -> if (if (d.left) at.x + x < d.at.x + d.size.width else at.x + x > d.at.x) return -1 }
         val i = kotlin.math.floor((y - listTop - padPx) / rowPx).toInt()
         return if (i in tabs.indices) i else -1
     }
@@ -715,7 +739,7 @@ private suspend fun AwaitPointerEventScope.pickTab(picker: TabPicker, haptics: H
     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     while (true) {
         val c = awaitPointerEvent().changes.first()
-        val i = picker.rowAt(c.position.y)
+        val i = picker.rowAt(c.position.x, c.position.y)
         if (i != picker.hover) {
             picker.hover = i
             if (i >= 0) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -734,14 +758,15 @@ fun TabPickerPopup(picker: TabPicker, look: com.verisonder.sonderweb.core.ThemeS
     val p = if (look != null) LocalWhole.current ?: LocalPalette.current else LocalPalette.current
     val show by animateFloatAsState(if (picker.open) 1f else 0f, spring(dampingRatio = 0.75f, stiffness = 520f), label = "picker")
     if (show < 0.01f || picker.tabs.isEmpty()) return
-    val y = if (picker.top) picker.anchorH + picker.gapPx else -(picker.gapPx + picker.listH)
+    val y = picker.listTop
+    val dock = picker.dock
     val edge = with(LocalDensity.current) { 12.dp.roundToPx() }
     // Room around the list inside its popup window, so the shadow is never cut off.
     val room = with(LocalDensity.current) { 24.dp.roundToPx() }
     // The list sits over the tabs button, under your thumb, and never closer to the screen's
     // sides than [edge]: a button at the right has it at the right edge, one at the left at the left.
     var origin by remember { mutableStateOf(0.85f) }
-    val place = remember(y, edge, room) {
+    val place = remember(y, edge, room, dock) {
         object : androidx.compose.ui.window.PopupPositionProvider {
             override fun calculatePosition(
                 anchorBounds: androidx.compose.ui.unit.IntRect,
@@ -749,6 +774,14 @@ fun TabPickerPopup(picker: TabPicker, look: com.verisonder.sonderweb.core.ThemeS
                 layoutDirection: androidx.compose.ui.unit.LayoutDirection,
                 popupContentSize: androidx.compose.ui.unit.IntSize,
             ): IntOffset {
+                if (dock != null) {
+                    // Beside the dock, so neither it nor your thumb is over the list.
+                    val from = (dock.at.x - picker.at.x).roundToInt() + anchorBounds.left
+                    val gap = picker.gapPx.roundToInt()
+                    val x = if (dock.left) from + dock.size.width + gap - room else from - gap - popupContentSize.width + room
+                    origin = if (dock.left) 0f else 1f
+                    return IntOffset(x, anchorBounds.top + y.roundToInt() - room)
+                }
                 val most = (windowSize.width - popupContentSize.width - edge + room).coerceAtLeast(edge - room)
                 val x = (anchorBounds.center.x - popupContentSize.width / 2).coerceIn(edge - room, most)
                 origin = if (x == most) 0.85f else if (x == edge - room) 0.15f else 0.5f
@@ -762,6 +795,16 @@ fun TabPickerPopup(picker: TabPicker, look: com.verisonder.sonderweb.core.ThemeS
     ) {
         val shape = RoundedCornerShape(22.dp)
         val round = look?.surface?.corner?.coerceAtMost(22) ?: 22
+        // Beside a dock there can be less room than the list is wide.
+        val wide = if (dock == null) {
+            300.dp
+        } else {
+            with(LocalDensity.current) {
+                val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.toPx()
+                val free = if (dock.left) screen - dock.at.x - dock.size.width else dock.at.x
+                (free - picker.gapPx - edge).toDp().coerceIn(180.dp, 300.dp)
+            }
+        }
         Column(
             Modifier
                 .padding(with(LocalDensity.current) { room.toDp() })
@@ -773,7 +816,7 @@ fun TabPickerPopup(picker: TabPicker, look: com.verisonder.sonderweb.core.ThemeS
                     scaleY = k
                     alpha = show.coerceIn(0f, 1f)
                 }
-                .width(300.dp)
+                .width(wide)
                 .then(
                     if (look != null) {
                         Modifier.surface(look.surface.copy(fill = com.verisonder.sonderweb.core.Fill.SOLID), round.dp, p.card, p.line)
