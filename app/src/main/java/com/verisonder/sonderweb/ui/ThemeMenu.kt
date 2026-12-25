@@ -107,7 +107,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The menu as a theme arranges it: square buttons, then a list. Whatever the theme leaves out is
- * behind "More", so nothing the browser can do goes missing. [bar]: the theme the bar is from.
+ * behind "More" (one alone is just there), so nothing the browser can do goes missing. [bar]: the theme the bar is from.
  */
 @Composable
 internal fun ThemeMenu(ui: UiState, tab: Tab, look: ThemeSpec, bar: ThemeSpec?, top: Boolean, all: List<MenuOption>, close: () -> Unit) {
@@ -115,7 +115,9 @@ internal fun ThemeMenu(ui: UiState, tab: Tab, look: ThemeSpec, bar: ThemeSpec?, 
     val byId = all.filter { it.id != null }.associateBy { it.id }
     val tiles = look.menu.tiles.mapNotNull { byId[it] }
     val picked = look.menu.rows.mapNotNull { byId[it] }
-    val rest = all.filter { it !in tiles && it !in picked }
+    // (What's a button on the bar is in reach already.)
+    val near = bar?.strips.orEmpty().flatMap { it.pieces.flatten() }.mapNotNull { onBar[it] }
+    val rest = all.filter { it !in tiles && it !in picked && it.id !in near }
     // The profile picture lives in the Home button; without one, it's here.
     val homeless = Profiles.enabled && bar != null && bar.strips.none { s -> s.pieces.any { BarItem.HOME in it } }
     val rows = buildList {
@@ -126,7 +128,7 @@ internal fun ThemeMenu(ui: UiState, tab: Tab, look: ThemeSpec, bar: ThemeSpec?, 
             })
         }
         addAll(picked)
-        if (more) addAll(rest) else if (rest.isNotEmpty()) add(MenuOption("More", Icons.Outlined.MoreHoriz) { more = true })
+        if (more || rest.size == 1) addAll(rest) else if (rest.isNotEmpty()) add(MenuOption("More", Icons.Outlined.MoreHoriz) { more = true })
     }
     when (look.menu.style) {
         MenuStyle.CARD -> MenuPopup(expanded = ui.menu, top = top, onDismiss = close, corner = look.surface.corner.dp, surface = look.surface) {
@@ -140,6 +142,18 @@ internal fun ThemeMenu(ui: UiState, tab: Tab, look: ThemeSpec, bar: ThemeSpec?, 
         MenuStyle.BUBBLES -> Whole(ui.menu, close, LocalPalette.current.bg.copy(alpha = 0.86f)) { state, insets -> Bubbles(look, bar, state, insets, tiles + rows) }
     }
 }
+
+/** The menu options that do the same as a button on the bar. */
+private val onBar = mapOf(
+    BarItem.NEW_TAB to MenuItem.NEW_TAB,
+    BarItem.PRIVATE to MenuItem.NEW_PRIVATE,
+    BarItem.FORWARD to MenuItem.FORWARD,
+    BarItem.RELOAD to MenuItem.RELOAD,
+    BarItem.BOOKMARKS to MenuItem.BOOKMARKS,
+    BarItem.HISTORY to MenuItem.HISTORY,
+    BarItem.SHARE to MenuItem.SHARE,
+    BarItem.TRANSLATE to MenuItem.TRANSLATE,
+)
 
 /** Room for the camera hole and the gesture bar (a popup's window doesn't know them itself). */
 private class Insets(val top: Dp, val bottom: Dp)
