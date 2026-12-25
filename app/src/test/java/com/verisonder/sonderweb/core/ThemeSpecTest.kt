@@ -118,4 +118,66 @@ class ThemeSpecTest {
     fun settingsColumnsAreHeldIn() {
         assertEquals(4, SonderThemes.Cartridge.copy(settings = SettingsSpec(columns = 99)).safe().settings.columns)
     }
+
+    @Test
+    fun onlyFilesTheAppMadeAreFollowed() {
+        val name = "0123456789abcdef0123456789abcdef01234567"
+        assertTrue(isThemeFile("$name.jpg") && isThemeFile("$name.ttf"))
+        listOf("", "a.jpg", "../$name.jpg", "$name.jpg/..", "$name.xml", "/data/$name.ttf", "$name.jpg\n").forEach { assertTrue(!isThemeFile(it)) }
+        val t = SonderThemes.Null.copy(font = ThemeFont.OWN, fontFile = "../x.ttf")
+        assertEquals(ThemeFont.INTER, t.safe().font)
+        assertEquals("", t.safe().fontFile)
+        val p = t.copy(start = t.start.copy(art = StartArt.PICTURE, picture = "/etc/hosts")).safe().start
+        assertEquals(StartArt.NONE, p.art)
+        assertEquals("", p.picture)
+    }
+
+    @Test
+    fun aColorChangesOnlyItsOwnSet() {
+        (SonderThemes.all + SonderThemes.Plain).forEach { t ->
+            listOf(true, false).forEach { dark ->
+                ThemeTint.entries.forEach { which ->
+                    val n = t.with(dark, which, 0xFF3355AA.toInt())
+                    assertEquals("${t.name} $which", 0xFF3355AA.toInt(), n.shown(dark).colors.of(which))
+                    assertEquals("${t.name} $which", t.shown(!dark), n.shown(!dark).copy(other = t.shown(!dark).other))
+                    assertEquals(t.colors.dark, n.colors.dark)
+                    // Whatever is picked, the text can be read.
+                    val c = n.safe().shown(dark).colors
+                    listOf(c.bg, c.bar, c.field, c.card).forEach { on ->
+                        assertTrue(contrast(c.text, on) >= 4.5 || c.text == 0xFF000000.toInt() || c.text == -1)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun theBarMovesWithItsButtons() {
+        (SonderThemes.all + SonderThemes.Plain).forEach { t ->
+            BarPlace.entries.forEach { a ->
+                BarPlace.entries.forEach { b ->
+                    val n = t.placed(a).placed(b)
+                    assertEquals("${t.name} $a $b", b, n.place)
+                    assertEquals("${t.name} $a $b", b, n.safe().place)
+                    val items = n.strips.flatMap { it.pieces.flatten() }
+                    assertTrue(BarItem.ADDRESS in items && BarItem.TABS in items && BarItem.MENU in items)
+                    assertEquals("${t.name} $a $b", n.strips, n.safe().strips)
+                }
+            }
+        }
+        assertEquals(SonderThemes.Cartridge, SonderThemes.Cartridge.placed(BarPlace.BOTTOM).placed(BarPlace.TOP))
+    }
+
+    @Test
+    fun everyMenuStyleHasSettings() {
+        (SonderThemes.all + SonderThemes.Plain).forEach { t ->
+            MenuStyle.entries.forEach { s ->
+                val m = t.menu.styled(s)
+                assertEquals(s, m.style)
+                assertTrue(MenuItem.SETTINGS in m.tiles + m.rows)
+                assertTrue(m.tiles.isNotEmpty() || m.rows.isNotEmpty())
+                assertEquals(t.copy(menu = m), t.copy(menu = m).safe())
+            }
+        }
+    }
 }

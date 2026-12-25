@@ -77,7 +77,7 @@ private const val PHONE_W = 392f
 private const val PHONE_H = 780f
 
 /** Uses exactly these parts, everywhere at once. */
-private fun use(ui: UiState, parts: Map<ThemePart, ThemeSpec>) {
+internal fun use(ui: UiState, parts: Map<ThemePart, ThemeSpec>) {
     AppTheme.use(parts)
     Browser.applySettings()
     Browser.host?.applySystemBars()
@@ -85,7 +85,7 @@ private fun use(ui: UiState, parts: Map<ThemePart, ThemeSpec>) {
 }
 
 /** The same, saying [what] happened, with a way back. */
-private fun change(ui: UiState, parts: Map<ThemePart, ThemeSpec>, what: String) {
+internal fun change(ui: UiState, parts: Map<ThemePart, ThemeSpec>, what: String) {
     val before = AppTheme.parts
     if (before == parts) return
     use(ui, parts)
@@ -105,8 +105,11 @@ private fun inUse(): String {
     }
 }
 
+/** Who made it; without a name it's one of yours. */
+internal fun byLine(t: ThemeSpec?): String = "by " + (t?.author ?: SonderThemes.AUTHOR).ifEmpty { "you" }
+
 /** The parts [t] can give (null: the ones to give back to SonderWeb's own look). */
-private fun offered(t: ThemeSpec?): List<ThemePart> = ThemePart.entries.filter { part ->
+internal fun offered(t: ThemeSpec?): List<ThemePart> = ThemePart.entries.filter { part ->
     when {
         t == null -> part in AppTheme.parts
         part == ThemePart.BEHAVIOR -> t.behavior.any
@@ -142,7 +145,7 @@ private fun about(part: ThemePart, t: ThemeSpec?): String? = when (part) {
 /** Asked before a theme goes on: all of it, or only the parts you tick. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ThemeSheet(ui: UiState, theme: ThemeSpec?, onDone: () -> Unit) {
+internal fun ThemeSheet(ui: UiState, theme: ThemeSpec?, onDone: () -> Unit) {
     val p = LocalPalette.current
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -169,7 +172,7 @@ private fun ThemeSheet(ui: UiState, theme: ThemeSpec?, onDone: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDone, sheetState = state, containerColor = p.bg, contentColor = p.text, dragHandle = null) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 20.dp)) {
             Text(name, color = p.text, fontSize = 22.sp, fontWeight = FontWeight.Medium)
-            Text("by " + (theme?.author ?: SonderThemes.AUTHOR), color = p.faint, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
+            Text(byLine(theme), color = p.faint, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
             if (theme != null && theme.about.isNotEmpty()) {
                 Text(theme.about, color = p.text, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 10.dp))
             }
@@ -253,7 +256,7 @@ internal fun AppearancePage(ui: UiState, onThemes: () -> Unit, onMake: () -> Uni
             Text(inUse(), color = p.text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             when {
                 themes.size > 1 -> Text(themes.joinToString(", ") { it.name }, color = p.faint, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                themes.size == 1 && themes[0].author.isNotEmpty() -> Text("by " + themes[0].author, color = p.faint, fontSize = 13.sp, maxLines = 1)
+                themes.size == 1 -> Text(byLine(themes[0]), color = p.faint, fontSize = 13.sp, maxLines = 1)
             }
         }
         if (themes.isNotEmpty()) {
@@ -286,7 +289,7 @@ internal fun AppearancePage(ui: UiState, onThemes: () -> Unit, onMake: () -> Uni
         }
     }
     Spacer(Modifier.height(14.dp))
-    BigCard("Make your own", "Colours, font, address bar, icon and more", onMake) {
+    BigCard("Make your own", "Build a theme of your own, with your picture and font", onMake) {
         val line = p.accentInk
         Box(
             Modifier
@@ -441,17 +444,17 @@ private fun androidx.compose.ui.graphics.Color.argb(): Int =
  * [modifier] gives it a width; the height follows. The rest can come from other themes.
  */
 @Composable
-private fun ThemePicture(
+internal fun ThemePicture(
     ui: UiState,
     start: ThemeSpec?,
     modifier: Modifier,
     bar: ThemeSpec? = start,
     colors: ThemeSpec? = start,
     font: ThemeSpec? = start,
+    // In light or dark colours, like the browser itself.
+    dark: Boolean = AppTheme.dark,
 ) {
     val prefs = Browser.prefs
-    // In light or dark colours, like the browser itself.
-    val dark = AppTheme.dark
     @Suppress("NAME_SHADOWING") val start = remember(start, dark) { start?.shown(dark) }
     @Suppress("NAME_SHADOWING") val bar = remember(bar, dark) { bar?.shown(dark) }
     val palette = colors?.let { paletteOf(it.shown(dark)) } ?: paletteFor(prefs.theme, prefs.pureBlack)

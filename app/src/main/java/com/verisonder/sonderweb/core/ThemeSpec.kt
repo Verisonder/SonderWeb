@@ -19,6 +19,7 @@ data class ThemeSpec(
     val colors: ThemeColors,
     val surface: SurfaceSpec = SurfaceSpec(),
     val font: ThemeFont = ThemeFont.INTER,
+    val fontFile: String = "",
     val icons: ThemeIcons = ThemeIcons.SONDER,
     val strips: List<StripSpec>,
     val menu: MenuSpec = MenuSpec(),
@@ -83,8 +84,8 @@ data class ThemeColors(
     val widget: Int = 0,
 )
 
-/** DOTS: big text in dot letters, the rest in plain ones. */
-enum class ThemeFont { INTER, PHONE, MANROPE, PIXEL, BRICOLAGE, DOTS }
+/** DOTS: big text in dot letters, the rest in plain ones. OWN: the one in [ThemeSpec.fontFile]. */
+enum class ThemeFont { INTER, PHONE, MANROPE, PIXEL, BRICOLAGE, DOTS, OWN }
 enum class ThemeIcons { SONDER, LINE, PIXEL, BOLD }
 enum class Shade { NONE, SOFT, HARD }
 enum class Fill { SOLID, GLASS }
@@ -153,7 +154,8 @@ enum class StartBlock { CLOCK, DATE, SITES, SEARCH, RECENT }
 /** WIDE: as wide as the screen, its colon in the accent colour. */
 enum class ClockStyle { LINE, STACKED, WINDOW, WIDE }
 enum class SitesStyle { TILES, WORDS }
-enum class StartArt { NONE, WAVES, CHECKS, DISC, DOTS }
+/** PICTURE: the one in [StartSpec.picture]. */
+enum class StartArt { NONE, WAVES, CHECKS, DISC, DOTS, PICTURE }
 
 data class StartSpec(
     val blocks: List<StartBlock> = listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SEARCH, StartBlock.SITES),
@@ -162,6 +164,7 @@ data class StartSpec(
     val art: StartArt = StartArt.NONE,
     /** The colour the [art] is drawn in (0 = the theme's line colour). */
     val artColor: Int = 0,
+    val picture: String = "",
     /** Your sites at the bottom, near the thumb, instead of under the clock. */
     val sitesLow: Boolean = false,
 )
@@ -200,6 +203,10 @@ private fun readable(color: Int, on: List<Int>, least: Double): Int {
 }
 
 private fun solid(c: Int) = c or BLACK
+
+/** Whether [name] can be a picture or font kept with a theme: only ever a name made by the app,
+ *  never a way to another file. */
+fun isThemeFile(name: String): Boolean = Regex("[0-9a-f]{40}\\.(jpg|ttf)").matches(name)
 
 /** One line of plain text: no control or direction-changing characters. */
 private fun plain(s: String, max: Int): String =
@@ -303,7 +310,13 @@ fun ThemeSpec.safe(): ThemeSpec {
             columns = tabs.columns.coerceIn(1, 3),
             buttons = tabs.buttons.distinct().filter { it != BarItem.ADDRESS }.take(6),
         ),
-        start = start.copy(blocks = start.blocks.distinct()),
+        font = if (font == ThemeFont.OWN && !isThemeFile(fontFile)) ThemeFont.INTER else font,
+        fontFile = fontFile.takeIf { font == ThemeFont.OWN && isThemeFile(it) }.orEmpty(),
+        start = start.copy(
+            blocks = start.blocks.distinct(),
+            art = if (start.art == StartArt.PICTURE && !isThemeFile(start.picture)) StartArt.NONE else start.art,
+            picture = start.picture.takeIf { isThemeFile(it) }.orEmpty(),
+        ),
         settings = settings.copy(columns = settings.columns.coerceIn(2, 4)),
     )
 }

@@ -162,6 +162,27 @@ object SonderThemes {
         ),
     )
 
+    /** Not one of the themes to pick: a plain one to start your own from. */
+    val Plain = ThemeSpec(
+        id = "plain",
+        name = "Plain",
+        author = AUTHOR,
+        colors = ThemeColors(
+            dark = false, bg = rgb(0xFFFFFF), bar = rgb(0xFFFFFF), field = rgb(0xF1F3F4), card = rgb(0xF1F3F4),
+            line = rgb(0xDADCE0), text = rgb(0x202124), mute = rgb(0x5F6368), accent = rgb(0x1A73E8), onAccent = rgb(0xFFFFFF),
+        ),
+        surface = SurfaceSpec(corner = 24, border = 0, shade = Shade.SOFT),
+        strips = listOf(StripSpec(Edge.BOTTOM, listOf(listOf(HOME, ADDRESS, TABS, MENU)), floating = true, margin = 14, height = 58, corner = 24)),
+        menu = MenuSpec(rows = listOf(MenuItem.HISTORY, MenuItem.DOWNLOADS, MenuItem.BOOKMARKS, MenuItem.FIND, MenuItem.SHARE, MenuItem.TRANSLATE, MenuItem.EXTENSIONS, MenuItem.SETTINGS)),
+        start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES), sitesLow = true),
+        other = OtherColors(
+            ThemeColors(
+                dark = true, bg = rgb(0x202124), bar = rgb(0x292A2D), field = rgb(0x303134), card = rgb(0x303134),
+                line = rgb(0x3C4043), text = rgb(0xE8EAED), mute = rgb(0xBDC1C6), accent = rgb(0x8AB4F8), onAccent = rgb(0x202124),
+            ),
+        ),
+    )
+
     val all = listOf(Thumbline, ThumblineGlass, Cartridge, Sidecar, Null)
 
     /** [t] as this version of the app has it, if it's one of ours: updates change our themes too. */

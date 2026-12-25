@@ -104,6 +104,8 @@ object Browser {
         app = context.applicationContext
         prefs = Prefs(app)
         com.verisonder.sonderweb.data.AppTheme.load()
+        com.verisonder.sonderweb.data.MyThemes.load()
+        com.verisonder.sonderweb.data.ThemeFiles.clean(app)
         mainDb = Db(app)
         mainDb.interruptRunning()
         Profiles.load(app, prefs)

@@ -117,13 +117,18 @@ private enum class Page(val title: String) {
     Look("Appearance"),
     Themes("Community themes"),
     Make("Make your own"),
+    Options("Browser options"),
     Tabs("Tabs"),
     Profiles("Profiles"),
     About("About SonderWeb"),
     ;
 
     /** The page this one opens from; null = the list. */
-    val parent: Page? get() = if (this == Themes || this == Make) Look else null
+    val parent: Page? get() = when (this) {
+        Themes, Make -> Look
+        Options -> Make
+        else -> null
+    }
 }
 
 /** Every setting by name, so the search box can find it. */
@@ -189,20 +194,21 @@ private val index: List<Pair<String, Page>> = (
     "Community themes" to Page.Themes,
     "Themes" to Page.Themes,
     "Make your own theme" to Page.Make,
-    "Theme" to Page.Make,
-    "Accent colour" to Page.Make,
-    "Font" to Page.Make,
-    "App icon" to Page.Make,
-    "Dark mode" to Page.Make,
-    "Address bar position" to Page.Make,
-    "Floating address bar" to Page.Make,
-    "Hide address bar" to Page.Make,
-    "Address bar size" to Page.Make,
-    "Button size" to Page.Make,
-    "Button position" to Page.Make,
+    "My themes" to Page.Make,
+    "Theme" to Page.Options,
+    "Accent colour" to Page.Options,
+    "Font" to Page.Options,
+    "App icon" to Page.Options,
+    "Dark mode" to Page.Options,
+    "Address bar position" to Page.Options,
+    "Floating address bar" to Page.Options,
+    "Hide address bar" to Page.Options,
+    "Address bar size" to Page.Options,
+    "Button size" to Page.Options,
+    "Button position" to Page.Options,
     "Update" to Page.About,
     "Version" to Page.About,
-    "Status bar" to Page.Make,
+    "Status bar" to Page.Options,
     "Reopen tabs" to Page.Tabs,
     "Profiles" to Page.Profiles,
     "Accounts" to Page.Profiles,
@@ -271,7 +277,7 @@ fun SettingsScreen(ui: UiState) {
             targetState = page,
             transitionSpec = {
                 // Deeper: new page comes in from the right; back: the list returns from the left.
-                fun depth(at: Page?) = if (at == null) 0 else if (at.parent == null) 1 else 2
+                fun depth(at: Page?) = generateSequence(at) { it.parent }.count()
                 val forward = depth(targetState) > depth(initialState)
                 val dir = if (forward) 1 else -1
                 (slideInHorizontally(spring(dampingRatio = 0.9f, stiffness = 500f)) { it * dir / 4 } + fadeIn(tween(180)))
@@ -297,7 +303,8 @@ fun SettingsScreen(ui: UiState) {
                 Page.Search -> SearchPage()
                 Page.Look -> AppearancePage(ui, onThemes = { page = Page.Themes }, onMake = { page = Page.Make })
                 Page.Themes -> ThemesPage(ui)
-                Page.Make -> MakePage(ui)
+                Page.Make -> MyThemesPage(ui, onOptions = { page = Page.Options })
+                Page.Options -> OptionsPage(ui)
                 Page.Tabs -> TabsPage()
                 Page.Profiles -> ProfilesPage()
                 Page.About -> AboutPage(ui)
@@ -472,7 +479,7 @@ private fun iconFor(page: Page): ImageVector = when (page) {
     Page.Shields -> Icons.Outlined.Extension
     Page.Start -> Icons.Outlined.Dashboard
     Page.Search -> Icons.Outlined.Search
-    Page.Look, Page.Themes, Page.Make -> Icons.Outlined.Palette
+    Page.Look, Page.Themes, Page.Make, Page.Options -> Icons.Outlined.Palette
     Page.Tabs -> Icons.Outlined.Tab
     Page.Profiles -> Icons.Outlined.ManageAccounts
     Page.About -> Icons.Outlined.Info
@@ -649,7 +656,7 @@ private fun SearchPage() {
 
 /** Settings › Appearance › Make your own: SonderWeb's own look, set the way you like. */
 @Composable
-private fun MakePage(ui: UiState) {
+private fun OptionsPage(ui: UiState) {
     val p = LocalPalette.current
     ThemeInTheWay(ui)
     val prefs = Browser.prefs
@@ -1831,7 +1838,7 @@ internal fun Group(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun NavRow(
+internal fun NavRow(
     icon: ImageVector,
     title: String,
     sub: String?,
@@ -1939,7 +1946,7 @@ private fun Action(title: String, sub: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SettingsField(value: String, placeholder: String, onChange: (String) -> Unit) {
+internal fun SettingsField(value: String, placeholder: String, onChange: (String) -> Unit) {
     val p = LocalPalette.current
     Box(
         Modifier
@@ -2124,7 +2131,7 @@ private fun AccentSettings() {
     }
 }
 
-private val RAINBOW = listOf(0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF, 0xFF0000FF, 0xFFFF00FF, 0xFFFF0000)
+internal val RAINBOW = listOf(0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF, 0xFF0000FF, 0xFFFF00FF, 0xFFFF0000)
     .map { Color(it.toInt()) }
 
 private fun Color.toArgbInt(): Int = android.graphics.Color.argb(

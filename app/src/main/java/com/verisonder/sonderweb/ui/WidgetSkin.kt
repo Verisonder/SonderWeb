@@ -22,6 +22,7 @@ import com.verisonder.sonderweb.core.ThemeSpec
 import com.verisonder.sonderweb.core.contrast
 import com.verisonder.sonderweb.data.AppTheme
 import com.verisonder.sonderweb.data.Prefs
+import com.verisonder.sonderweb.data.ThemeFiles
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -188,14 +189,14 @@ internal class WidgetSkin(private val t: ThemeSpec, context: Context) {
             ThemeFont.PIXEL -> R.font.theme_pixelify_regular
             ThemeFont.BRICOLAGE -> R.font.theme_bricolage_bold
             ThemeFont.DOTS -> R.font.theme_dots
-            ThemeFont.PHONE -> 0
+            ThemeFont.PHONE, ThemeFont.OWN -> 0
         }
         val metrics = context.resources.displayMetrics
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             // As the phone's text size has it, up to what the box has room for.
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, if (t.font == ThemeFont.DOTS) 21f else 17f, metrics).coerceAtMost(26 * metrics.density)
-            typeface = (if (font == 0) null else runCatching { ResourcesCompat.getFont(context, font) }.getOrNull()) ?: Typeface.DEFAULT_BOLD
+            typeface = (if (t.font == ThemeFont.OWN) ThemeFiles.typeface(context, t.fontFile) else if (font == 0) null else runCatching { ResourcesCompat.getFont(context, font) }.getOrNull()) ?: Typeface.DEFAULT_BOLD
         }
         val f = paint.fontMetrics
         val picture = Bitmap.createBitmap(

@@ -92,8 +92,9 @@ object AppTheme {
 
     /** Settings › Font changed: without a theme's font, that one is in use. */
     fun dress() {
+        val file = parts[ThemePart.FONT]?.fontFile.orEmpty()
         val font = parts[ThemePart.FONT]?.font ?: if (Browser.prefs.phoneFont) ThemeFont.PHONE else ThemeFont.INTER
-        dressed = parts.mapValues { it.value.shown(dark).copy(font = font) }
+        dressed = parts.mapValues { it.value.shown(dark).copy(font = font, fontFile = file) }
     }
 
     /**

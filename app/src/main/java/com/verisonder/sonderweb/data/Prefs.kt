@@ -439,6 +439,11 @@ class Prefs(context: Context) {
         get() = sp.getString("look", "") ?: ""
         set(v) = sp.edit().putString("look", v).apply()
 
+    /** The themes you made, as a JSON list. */
+    var myThemes: String
+        get() = sp.getString("my_themes", "") ?: ""
+        set(v) = sp.edit().putString("my_themes", v).apply()
+
     /** Links from other apps ask first: open in a normal or a private tab, or not at all. */
     var askOutsideLinks: Boolean
         get() = sp.getBoolean("ask_links", false)

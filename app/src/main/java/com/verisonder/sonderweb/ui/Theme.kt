@@ -142,6 +142,7 @@ fun fontOf(theme: ThemeSpec?): FontFamily = when (theme?.font) {
     ThemeFont.PIXEL -> Pixelify
     ThemeFont.BRICOLAGE -> Bricolage
     ThemeFont.DOTS -> Dots
+    ThemeFont.OWN -> com.verisonder.sonderweb.data.ThemeFiles.font(theme?.fontFile.orEmpty()) ?: InterFonts
     null -> if (AppFont.phone) FontFamily.Default else InterFonts
 }
 

@@ -53,7 +53,7 @@ object StartBackground {
     fun set(context: Context, uri: Uri, done: (Boolean) -> Unit) {
         val app = context.applicationContext
         scope.launch {
-            val ok = withContext(Dispatchers.IO) { runCatching { copyIn(app, uri) }.getOrDefault(false) }
+            val ok = withContext(Dispatchers.IO) { runCatching { copyTo(app, uri, file(app)) }.getOrDefault(false) }
             if (ok) {
                 loadedStamp = -1L
                 load(app)
@@ -68,7 +68,8 @@ object StartBackground {
         loadedStamp = -1L
     }
 
-    private fun copyIn(context: Context, uri: Uri): Boolean {
+    /** The picture at [uri] as a JPEG in [target], the right way up and about the size of the screen. */
+    internal fun copyTo(context: Context, uri: Uri, target: File): Boolean {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return false
@@ -92,8 +93,8 @@ object StartBackground {
         if (turn != 0f) {
             bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(turn) }, true)
         }
-        val tmp = File(context.filesDir, "start_wallpaper.tmp")
+        val tmp = File(context.filesDir, target.name + ".part")
         tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-        return tmp.renameTo(file(context))
+        return tmp.renameTo(target)
     }
 }

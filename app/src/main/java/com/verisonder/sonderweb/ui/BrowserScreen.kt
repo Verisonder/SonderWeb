@@ -124,6 +124,9 @@ class UiState {
     /** The profile list is open (from the profile picture). */
     var profiles by mutableStateOf(false)
 
+    /** The theme being made (Settings › Appearance › Make your own): kept until it's saved or dropped. */
+    var draft by mutableStateOf<ThemeDraft?>(null)
+
     /** Settings opens at this page (its name), once. */
     var settingsPage by mutableStateOf<String?>(null)
 }
@@ -575,6 +578,8 @@ fun BrowserScreen(activity: MainActivity) {
             val lastPanel = remember { arrayOf(Panel.None) }
             if (ui.panel != Panel.None) lastPanel[0] = ui.panel
             val panelUnderGestureBar = lastPanel[0] == Panel.Settings
+            // The theme editor has SonderWeb's own colours, whatever theme is on.
+            val panelBack = if (lastPanel[0] == Panel.Settings && ui.draft != null) usual.bg else palette.bg
             AnimatedVisibility(
                 visible = ui.panel != Panel.None,
                 enter = fadeIn(tween(200)) + slideInVertically(spring(dampingRatio = 0.9f, stiffness = 600f)) { it / 14 },
@@ -583,7 +588,7 @@ fun BrowserScreen(activity: MainActivity) {
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(palette.bg)
+                        .background(panelBack)
                         .windowInsetsPadding(screenInsets)
                         .then(if (panelUnderGestureBar) Modifier else Modifier.navigationBarsPadding()),
                 ) {
@@ -592,7 +597,7 @@ fun BrowserScreen(activity: MainActivity) {
                         Panel.History -> HistoryScreen(ui)
                         Panel.Bookmarks -> BookmarksScreen(ui)
                         Panel.Downloads -> DownloadsScreen(ui)
-                        Panel.Settings -> SettingsScreen(ui)
+                        Panel.Settings -> SettingsOrEditor(ui)
                         Panel.Extensions -> ExtensionsScreen(ui)
                         Panel.None -> Unit
                     }

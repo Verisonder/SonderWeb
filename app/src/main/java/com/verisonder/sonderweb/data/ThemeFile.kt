@@ -52,6 +52,7 @@ object ThemeFile {
             JSONObject().put("corner", corner).put("border", border).put("shade", shade.name).put("fill", fill.name)
         })
         .put("font", t.font.name)
+        .put("font_file", t.fontFile)
         .put("icons", t.icons.name)
         .put("strips", JSONArray().also { all ->
             t.strips.forEach { s ->
@@ -72,7 +73,7 @@ object ThemeFile {
         })
         .put("start", with(t.start) {
             JSONObject().put("blocks", names(blocks)).put("clock", clock.name).put("sites", sites.name).put("art", art.name)
-                .put("art_color", if (artColor == 0) "" else hex(artColor)).put("sites_low", sitesLow)
+                .put("art_color", if (artColor == 0) "" else hex(artColor)).put("picture", picture).put("sites_low", sitesLow)
         })
         .put("settings", with(t.settings) {
             JSONObject().put("style", style.name).put("columns", columns).put("low", low)
@@ -127,6 +128,7 @@ object ThemeFile {
                 fill = pick(surface.optString("fill"), Fill.SOLID),
             ),
             font = pick(o.optString("font"), ThemeFont.INTER),
+            fontFile = o.optString("font_file"),
             icons = pick(o.optString("icons"), ThemeIcons.SONDER),
             strips = (0 until minOf(strips.length(), 8)).mapNotNull { strips.optJSONObject(it) }.mapNotNull(::strip),
             menu = if (menu == null) MenuSpec() else MenuSpec(
@@ -148,6 +150,7 @@ object ThemeFile {
                 sites = pick(start.optString("sites"), SitesStyle.TILES),
                 art = pick(start.optString("art"), StartArt.NONE),
                 artColor = if (start.optString("art_color").isEmpty()) 0 else color(start, "art_color"),
+                picture = start.optString("picture"),
                 sitesLow = start.optBoolean("sites_low"),
             ),
             settings = (o.optJSONObject("settings") ?: JSONObject()).let {

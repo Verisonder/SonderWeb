@@ -9,6 +9,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -80,6 +82,7 @@ import com.verisonder.sonderweb.core.UrlText
 import com.verisonder.sonderweb.data.Profiles
 import com.verisonder.sonderweb.data.Shortcut
 import com.verisonder.sonderweb.data.SiteIcons
+import com.verisonder.sonderweb.data.ThemeFiles
 import com.verisonder.sonderweb.data.Weather
 import java.util.Date
 import kotlinx.coroutines.delay
@@ -374,6 +377,17 @@ internal fun ThemeArt(look: ThemeSpec, modifier: Modifier, sun: Boolean, moves: 
     val art = look.start.art
     if (art == StartArt.NONE) return
     val p = LocalPalette.current
+    if (art == StartArt.PICTURE) {
+        // Only on the start page: the menu and Settings are all text.
+        if (!sun) return
+        val picture = ThemeFiles.picture(look.start.picture) ?: return
+        Box(modifier) {
+            Image(picture, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            // A little of the page's colour over it, so the clock and names can be read.
+            Box(Modifier.fillMaxSize().background(p.bg.copy(alpha = 0.32f)))
+        }
+        return
+    }
     // With colours from somewhere else, the drawing takes those: its own could swallow the text.
     val own = p.bg == Color(look.colors.bg)
     val c = when {
@@ -385,7 +399,7 @@ internal fun ThemeArt(look: ThemeSpec, modifier: Modifier, sun: Boolean, moves: 
         val w = size.width
         val h = size.height
         when (art) {
-            StartArt.NONE -> Unit
+            StartArt.NONE, StartArt.PICTURE -> Unit
             StartArt.CHECKS -> {
                 val cell = 28.dp.toPx()
                 var y = 0
