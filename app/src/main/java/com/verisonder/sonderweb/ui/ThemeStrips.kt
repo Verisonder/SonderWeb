@@ -292,7 +292,7 @@ private fun BoxScope.Dock(ui: UiState, tab: Tab?, look: ThemeSpec, s: StripSpec,
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    piece.forEach { StripButton(it, ui, tab, look, s, Modifier.size(52.dp)) }
+                    piece.forEach { StripButton(it, ui, tab, look, s, Modifier.size((s.height - 10).coerceIn(44, 52).dp)) }
                 }
             }
         }

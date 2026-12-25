@@ -109,8 +109,8 @@ object SonderThemes {
         font = ThemeFont.BRICOLAGE,
         icons = ThemeIcons.BOLD,
         strips = listOf(
-            StripSpec(Edge.RIGHT, listOf(listOf(NEW_TAB, TABS, BarItem.BOOKMARKS, MENU)), floating = true, margin = 10, height = 64, corner = 32, wrap = true),
-            StripSpec(Edge.BOTTOM, listOf(listOf(ADDRESS)), color = StripColor.INK, floating = true, margin = 10, height = 58, corner = 29, wrap = true),
+            StripSpec(Edge.RIGHT, listOf(listOf(NEW_TAB, TABS, BarItem.BOOKMARKS, MENU)), floating = true, margin = 10, height = 58, corner = 29, wrap = true),
+            StripSpec(Edge.BOTTOM, listOf(listOf(ADDRESS)), color = StripColor.INK, floating = true, margin = 10, height = 52, corner = 26, wrap = true),
         ),
         menu = MenuSpec(
             style = MenuStyle.BUBBLES,

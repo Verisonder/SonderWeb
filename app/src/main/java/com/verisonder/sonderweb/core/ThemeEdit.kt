@@ -97,8 +97,8 @@ fun ThemeSpec.placed(to: BarPlace): ThemeSpec {
     if (to == BarPlace.SIDE) {
         return copy(
             strips = listOf(
-                StripSpec(Edge.RIGHT, listOf(fit(5)), floating = true, margin = 10, height = 64, corner = corner, wrap = true),
-                StripSpec(Edge.BOTTOM, listOf(listOf(BarItem.ADDRESS)), color = StripColor.INK, floating = true, margin = 10, height = 58, corner = corner, wrap = true),
+                StripSpec(Edge.RIGHT, listOf(fit(5)), floating = true, margin = 10, height = 58, corner = corner, wrap = true),
+                StripSpec(Edge.BOTTOM, listOf(listOf(BarItem.ADDRESS)), color = StripColor.INK, floating = true, margin = 10, height = 52, corner = corner, wrap = true),
             ),
         )
     }
@@ -202,7 +202,7 @@ private fun StripSpec.turnedTo(to: Edge): StripSpec {
     val side = to == Edge.LEFT || to == Edge.RIGHT
     return when {
         was == side -> copy(edge = to)
-        side -> copy(edge = to, floating = true, margin = 10, height = 64, wrap = true, labels = false)
+        side -> copy(edge = to, floating = true, margin = 10, height = 58, wrap = true, labels = false)
         else -> copy(edge = to, wrap = false, height = 58)
     }
 }

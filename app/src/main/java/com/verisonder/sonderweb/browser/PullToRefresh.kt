@@ -30,6 +30,7 @@ class PullGeckoView(context: Context) : GeckoView(context) {
     private var startY = 0f
     private var atTop = false
     private var pulling = false
+    private var viewTop = 0f
 
     // Sign-in fields: the phone's password manager is asked to show its suggestions.
     override fun setSession(session: GeckoSession) {
@@ -44,7 +45,23 @@ class PullGeckoView(context: Context) : GeckoView(context) {
         return super.releaseSession()
     }
 
+    /** The page glides up and down as the status bar comes and goes. To the engine that looked like
+     *  the finger moving, so it scrolled, which moved the page again, and so on: the top flickered.
+     *  So a touch is told from where the page was when it began. */
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        val now = event.rawY - event.y
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) viewTop = now
+        val moved = now - viewTop
+        if (moved == 0f) return touch(event)
+        event.offsetLocation(0f, moved)
+        return try {
+            touch(event)
+        } finally {
+            event.offsetLocation(0f, -moved)
+        }
+    }
+
+    private fun touch(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 startY = event.y

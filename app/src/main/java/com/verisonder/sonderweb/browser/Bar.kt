@@ -39,7 +39,7 @@ object Bar {
     private var travel = 0
 
     /** Scroll distance (in page pixels) before the bar reacts, so small jitters don't flicker it. */
-    private const val THRESHOLD = 24
+    const val THRESHOLD = 24
 
     fun setMode(m: Int) {
         if (m == mode) return

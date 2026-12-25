@@ -26,7 +26,9 @@ object Delegates {
         s.setScrollDelegate(object : GeckoSession.ScrollDelegate {
             override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
                 Bar.onScroll(tab, scrollY)
-                val top = scrollY <= 0
+                // At its top until it has really left it: one pixel more or less, with a finger
+                // resting near the top, would make the status bar come and go.
+                val top = scrollY <= 0 || (tab.atTop && scrollY <= Bar.THRESHOLD)
                 if (tab.atTop != top) tab.atTop = top
                 // Once scrolling settles, pick up the colours now at the page's edges.
                 // Again a moment later: sites often slide their own header back in after you stop.
