@@ -56,9 +56,9 @@ import java.util.Locale
 /** How many shared themes show at first, and with each "Show more". */
 private const val PAGE = 12
 
-/** One theme on the Community page: its picture, name, maker, stars and a few words. */
+/** One theme on the Community page: its picture, name, maker and stars. What it says about itself is on its sheet. */
 @Composable
-internal fun ThemeEntry(ui: UiState, t: ThemeSpec?, by: String, about: String, modifier: Modifier, shared: SharedTheme? = null, onMaker: (() -> Unit)? = null, onClick: () -> Unit) {
+internal fun ThemeEntry(ui: UiState, t: ThemeSpec?, by: String, modifier: Modifier, shared: SharedTheme? = null, onMaker: (() -> Unit)? = null, onClick: () -> Unit) {
     val p = LocalPalette.current
     val on = if (t == null) AppTheme.parts.isEmpty() else AppTheme.themes.any { it.id == t.id && it.author == t.author }
     val shape = RoundedCornerShape(20.dp)
@@ -92,17 +92,6 @@ internal fun ThemeEntry(ui: UiState, t: ThemeSpec?, by: String, about: String, m
             modifier = if (onMaker == null) Modifier.padding(start = 4.dp, top = 1.dp) else Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onMaker).padding(horizontal = 4.dp, vertical = 5.dp),
         )
         if (shared != null) Average(shared, Modifier.padding(start = 3.dp, top = 4.dp))
-        if (about.isNotEmpty()) {
-            Text(
-                about,
-                color = p.mute,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 5.dp),
-            )
-        }
     }
 }
 
@@ -220,7 +209,7 @@ private fun Grid(ui: UiState, list: List<SharedTheme>, onMaker: ((String) -> Uni
             line.forEach { t ->
                 val name = Community.nameOf(t.by)
                 // On someone's page every theme is theirs.
-                ThemeEntry(ui, t.theme, if (onMaker == null) "" else "by $name", t.theme.about, Modifier.weight(1f), t, if (onMaker == null) null else ({ onMaker(name) })) { onPick(t) }
+                ThemeEntry(ui, t.theme, if (onMaker == null) "" else "by $name", Modifier.weight(1f), t, if (onMaker == null) null else ({ onMaker(name) })) { onPick(t) }
             }
             if (line.size == 1) Spacer(Modifier.weight(1f))
         }
@@ -282,7 +271,7 @@ internal fun MakerPage(ui: UiState, name: String, onBack: () -> Unit) {
         GroupTitle("Official")
         official.chunked(2).forEach { line ->
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                line.forEach { t -> ThemeEntry(ui, t, "", t.about, Modifier.weight(1f)) { asking = t } }
+                line.forEach { t -> ThemeEntry(ui, t, "", Modifier.weight(1f)) { asking = t } }
                 if (line.size == 1) Spacer(Modifier.weight(1f))
             }
         }

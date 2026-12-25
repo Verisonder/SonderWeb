@@ -196,8 +196,9 @@ internal fun ThemeSheet(ui: UiState, theme: ThemeSpec?, shared: SharedTheme? = n
                 modifier = if (open == null) Modifier.padding(top = 2.dp) else Modifier.offset(x = (-6).dp).clip(RoundedCornerShape(8.dp))
                     .clickable { scope.launch { state.hide() }.invokeOnCompletion { onDone(); open(by) } }.padding(horizontal = 6.dp, vertical = 5.dp),
             )
-            if (theme != null && theme.about.isNotEmpty()) {
-                Text(theme.about, color = p.text, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 10.dp))
+            val words = if (theme == null) "The browser's own look." else theme.about
+            if (words.isNotEmpty()) {
+                Text(words, color = p.text, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 10.dp))
             }
             if (shared != null) SharedActions(ui, shared) { scope.launch { state.hide() }.invokeOnCompletion { onDone() } }
             AnimatedVisibility(choosing, modifier = Modifier.weight(1f, fill = false)) {
@@ -437,7 +438,7 @@ internal fun ThemesPage(ui: UiState, onMaker: (String) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             line.forEach { t ->
-                ThemeEntry(ui, t, "by " + (t?.author ?: SonderThemes.AUTHOR), t?.about ?: "The browser's own look.", Modifier.weight(1f), onMaker = { onMaker(SonderThemes.AUTHOR) }) {
+                ThemeEntry(ui, t, "by " + (t?.author ?: SonderThemes.AUTHOR), Modifier.weight(1f), onMaker = { onMaker(SonderThemes.AUTHOR) }) {
                     if (t != null || AppTheme.parts.isNotEmpty()) asking = listOf(t)
                 }
             }
