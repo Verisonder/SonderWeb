@@ -1,0 +1,62 @@
+package com.verisonder.sonderweb.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ThemeSpecTest {
+    private fun ThemeSpec.items() = strips.flatMap { it.pieces.flatten() }
+
+    @Test
+    fun officialThemesNeedNoFixing() {
+        SonderThemes.all.forEach { assertEquals(it.name, it, it.safe()) }
+        assertEquals(SonderThemes.all.size, SonderThemes.all.map { it.id }.toSet().size)
+        assertTrue(SonderThemes.all.all { it.author == "SondeR" })
+    }
+
+    @Test
+    fun addressTabsMenuAndSettingsAlwaysThere() {
+        val t = SonderThemes.Thumbline.copy(strips = emptyList(), menu = MenuSpec(rows = emptyList())).safe()
+        assertTrue(t.items().containsAll(listOf(BarItem.ADDRESS, BarItem.TABS, BarItem.MENU)))
+        assertTrue(MenuItem.SETTINGS in t.menu.rows)
+    }
+
+    @Test
+    fun addressCutOffWithItsPieceComesBack() {
+        val pieces = listOf(listOf(BarItem.HOME), listOf(BarItem.BACK), listOf(BarItem.SHARE), listOf(BarItem.ADDRESS))
+        val t = SonderThemes.Thumbline.copy(strips = listOf(StripSpec(Edge.BOTTOM, pieces))).safe()
+        assertEquals(1, t.items().count { it == BarItem.ADDRESS })
+    }
+
+    @Test
+    fun oneAddressNeverOnASide() {
+        val both = listOf(BarItem.ADDRESS, BarItem.MENU, BarItem.TABS)
+        val t = SonderThemes.Thumbline.copy(
+            strips = listOf(StripSpec(Edge.LEFT, listOf(both)), StripSpec(Edge.TOP, listOf(both)), StripSpec(Edge.BOTTOM, listOf(both))),
+        ).safe()
+        assertEquals(1, t.items().count { it == BarItem.ADDRESS })
+        assertTrue(t.strips.first { it.edge == Edge.TOP }.pieces.flatten().contains(BarItem.ADDRESS))
+    }
+
+    @Test
+    fun unreadableAddressIsPutRight() {
+        val c = SonderThemes.Sidecar.colors
+        val t = SonderThemes.Sidecar.copy(colors = c.copy(text = c.field, field = c.field and 0xFFFFFF)).safe()
+        assertTrue(contrast(t.colors.text, t.colors.field) >= 4.5)
+        assertEquals(0xFF, t.colors.field ushr 24)
+    }
+
+    @Test
+    fun sizesAndTextAreHeldIn() {
+        val s = SonderThemes.Thumbline.strips.first().copy(height = 9000, margin = -50)
+        val t = SonderThemes.Thumbline.copy(
+            id = "../x Y", name = "a\u202Eb\n" + "z".repeat(90), link = "javascript:alert(1)", strips = listOf(s),
+        ).safe()
+        assertEquals("xy", t.id)
+        assertEquals(32, t.name.length)
+        assertTrue(t.name.startsWith("ab"))
+        assertEquals("", t.link)
+        assertEquals(88, t.strips.first().height)
+        assertEquals(0, t.strips.first().margin)
+    }
+}

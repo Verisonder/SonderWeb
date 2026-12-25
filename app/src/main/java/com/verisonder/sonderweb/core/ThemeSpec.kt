@@ -1,0 +1,232 @@
+package com.verisonder.sonderweb.core
+
+/**
+ * A theme: only values that say how the browser looks and how its parts are arranged. Never code,
+ * never an address to load. Without a theme the app draws its own look, as before.
+ *
+ * A theme from someone else goes through [safe] before it's used, so it can't hide the address,
+ * the menu or Settings, make the address unreadable, or ask for sizes that break the screen. The
+ * site lock isn't in here at all: the app always draws it, next to the address.
+ */
+data class ThemeSpec(
+    val id: String,
+    val name: String,
+    val author: String,
+    /** Whose idea it is, and where to see it (shown on the theme's page). */
+    val credit: String = "",
+    val link: String = "",
+    val about: String = "",
+    val colors: ThemeColors,
+    val surface: SurfaceSpec = SurfaceSpec(),
+    val font: ThemeFont = ThemeFont.INTER,
+    val icons: ThemeIcons = ThemeIcons.SONDER,
+    val strips: List<StripSpec>,
+    val menu: MenuSpec = MenuSpec(),
+    val tabs: TabsSpec = TabsSpec(),
+    val start: StartSpec = StartSpec(),
+)
+
+/** Colours as 0xAARRGGBB. */
+data class ThemeColors(
+    val dark: Boolean,
+    val bg: Int,
+    val bar: Int,
+    val field: Int,
+    val card: Int,
+    val line: Int,
+    val text: Int,
+    val mute: Int,
+    val accent: Int,
+    val onAccent: Int,
+)
+
+enum class ThemeFont { INTER, PHONE, MANROPE, PIXEL, BRICOLAGE }
+enum class ThemeIcons { SONDER, LINE, PIXEL, BOLD }
+enum class Shade { NONE, SOFT, HARD }
+enum class Fill { SOLID, GLASS }
+
+/** What cards, buttons and fields are made of. Sizes in dp. */
+data class SurfaceSpec(
+    val corner: Int = 20,
+    val border: Int = 0,
+    val shade: Shade = Shade.SOFT,
+    val fill: Fill = Fill.SOLID,
+)
+
+enum class Edge { TOP, BOTTOM, LEFT, RIGHT }
+
+/** What a strip can hold. ADDRESS is the address field, with the site lock in it. */
+enum class BarItem { ADDRESS, BACK, FORWARD, HOME, RELOAD, SEARCH, NEW_TAB, TABS, BOOKMARKS, HISTORY, PRIVATE, SHARE, TRANSLATE, MENU }
+
+/** Buttons along one edge of the screen, in one or more pieces. */
+data class StripSpec(
+    val edge: Edge,
+    val pieces: List<List<BarItem>>,
+    /** Touching the screen's edge, or floating [margin] dp away from it. */
+    val floating: Boolean = false,
+    val margin: Int = 12,
+    val height: Int = 56,
+    val corner: Int = 28,
+    /** The name under each button. */
+    val labels: Boolean = false,
+    /** Only as wide as what's in it, instead of the whole edge. */
+    val wrap: Boolean = false,
+    val hideOnScroll: Boolean = true,
+)
+
+enum class MenuItem {
+    FIND, SHARE, TRANSLATE, PRINT, BOOKMARK, BOOKMARKS, HISTORY, DOWNLOADS, DESKTOP, SHRED,
+    EXTENSIONS, START_PAGE, PASSWORD, SEND, PIP, NEW_TAB, NEW_PRIVATE, FORWARD, RELOAD, SETTINGS,
+}
+
+enum class MenuStyle { CARD, SHEET, FULL, BUBBLES }
+
+/** Square buttons first ([tiles], [columns] to a row), then a list ([rows]). */
+data class MenuSpec(
+    val style: MenuStyle = MenuStyle.CARD,
+    val tiles: List<MenuItem> = emptyList(),
+    val rows: List<MenuItem> = listOf(MenuItem.HISTORY, MenuItem.DOWNLOADS, MenuItem.BOOKMARKS, MenuItem.FIND, MenuItem.EXTENSIONS, MenuItem.SETTINGS),
+    val columns: Int = 5,
+    val tileLabels: Boolean = false,
+)
+
+enum class TabsStyle { GRID, LIST, STACK }
+
+data class TabsSpec(
+    val style: TabsStyle = TabsStyle.GRID,
+    val columns: Int = 2,
+    val fromBottom: Boolean = false,
+    /** Buttons under the tabs; empty = the app's own row. */
+    val buttons: List<BarItem> = emptyList(),
+)
+
+enum class StartBlock { CLOCK, DATE, SITES, SEARCH, RECENT }
+enum class ClockStyle { LINE, STACKED, WINDOW }
+enum class SitesStyle { TILES, WORDS }
+enum class StartArt { NONE, WAVES, CHECKS, DISC }
+
+data class StartSpec(
+    val blocks: List<StartBlock> = listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SEARCH, StartBlock.SITES),
+    val clock: ClockStyle = ClockStyle.LINE,
+    val sites: SitesStyle = SitesStyle.TILES,
+    val art: StartArt = StartArt.NONE,
+)
+
+/** The WCAG contrast of two colours, 1 (the same) to 21 (black on white). */
+fun contrast(a: Int, b: Int): Double {
+    fun channel(c: Int): Double {
+        val v = (c and 0xFF) / 255.0
+        return if (v <= 0.03928) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
+    }
+    fun light(c: Int) = 0.2126 * channel(c shr 16) + 0.7152 * channel(c shr 8) + 0.0722 * channel(c)
+    val x = light(a)
+    val y = light(b)
+    return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05)
+}
+
+private const val BLACK = 0xFF000000.toInt()
+private const val WHITE = 0xFFFFFFFF.toInt()
+
+/** [color] if it can be read on all of [on]; else black or white, whichever reads better. */
+private fun readable(color: Int, on: List<Int>, least: Double): Int {
+    fun worst(c: Int) = on.minOf { contrast(c, it) }
+    if (worst(color) >= least) return color
+    return if (worst(BLACK) >= worst(WHITE)) BLACK else WHITE
+}
+
+private fun solid(c: Int) = c or BLACK
+
+/** One line of plain text: no control or direction-changing characters. */
+private fun plain(s: String, max: Int): String =
+    s.filter { !it.isISOControl() && Character.getType(it) != Character.FORMAT.toInt() }.trim().take(max).trim()
+
+/** The theme with everything that could mislead, lock you out or break the screen put right. */
+fun ThemeSpec.safe(): ThemeSpec {
+    val c = colors
+    val bar = solid(c.bar)
+    val field = solid(c.field)
+    val card = solid(c.card)
+    val bg = solid(c.bg)
+    val fixedColors = c.copy(
+        bg = bg,
+        bar = bar,
+        field = field,
+        card = card,
+        line = solid(c.line),
+        // The address is written in this on the field: it has to stay readable.
+        text = readable(solid(c.text), listOf(field, card, bg, bar), 4.5),
+        mute = readable(solid(c.mute), listOf(field, card, bg, bar), 3.0),
+        accent = solid(c.accent),
+        onAccent = readable(solid(c.onAccent), listOf(solid(c.accent)), 4.5),
+    )
+
+    // One strip to an edge, each button once in a strip, the address once in all.
+    var address = false
+    val fixedStrips = strips.distinctBy { it.edge }.mapNotNull { s ->
+        val seen = mutableSetOf<BarItem>()
+        val side = s.edge == Edge.LEFT || s.edge == Edge.RIGHT
+        val pieces = s.pieces.map { piece ->
+            piece.filter { item ->
+                when {
+                    item == BarItem.ADDRESS && (address || side) -> false
+                    !seen.add(item) -> false
+                    else -> {
+                        if (item == BarItem.ADDRESS) address = true
+                        true
+                    }
+                }
+            }
+        }.filter { it.isNotEmpty() }.take(3)
+        if (pieces.isEmpty()) return@mapNotNull null
+        s.copy(
+            pieces = pieces,
+            margin = s.margin.coerceIn(0, 32),
+            height = s.height.coerceIn(44, 88),
+            corner = s.corner.coerceIn(0, 44),
+        )
+    }.toMutableList()
+    // take(3) above can cut the address off with its piece: look at what's really left.
+    fun has(item: BarItem) = fixedStrips.any { s -> s.pieces.any { item in it } }
+    fun add(item: BarItem, first: Boolean) {
+        val i = fixedStrips.indexOfFirst { it.edge == Edge.BOTTOM }.takeIf { it >= 0 }
+            ?: fixedStrips.indexOfFirst { it.edge == Edge.TOP }
+        if (i < 0) {
+            fixedStrips += StripSpec(Edge.BOTTOM, listOf(listOf(item)))
+        } else {
+            val s = fixedStrips[i]
+            fixedStrips[i] = s.copy(
+                pieces = if (first) listOf(listOf(item) + s.pieces.first()) + s.pieces.drop(1)
+                else s.pieces.dropLast(1) + listOf(s.pieces.last() + item),
+            )
+        }
+    }
+    if (!has(BarItem.ADDRESS)) add(BarItem.ADDRESS, first = true)
+    if (!has(BarItem.TABS)) add(BarItem.TABS, first = false)
+    if (!has(BarItem.MENU)) add(BarItem.MENU, first = false)
+
+    val tiles = menu.tiles.distinct()
+    val rows = menu.rows.distinct().filter { it !in tiles }
+    val fixedMenu = menu.copy(
+        tiles = tiles,
+        rows = if (MenuItem.SETTINGS in tiles || MenuItem.SETTINGS in rows) rows else rows + MenuItem.SETTINGS,
+        columns = menu.columns.coerceIn(2, 6),
+    )
+
+    return copy(
+        id = id.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '-' }.take(40).ifEmpty { "theme" },
+        name = plain(name, 32).ifEmpty { "Theme" },
+        author = plain(author, 32),
+        credit = plain(credit, 60),
+        link = plain(link, 300).takeIf { it.startsWith("https://") && ' ' !in it }.orEmpty(),
+        about = plain(about, 300),
+        colors = fixedColors,
+        surface = surface.copy(corner = surface.corner.coerceIn(0, 40), border = surface.border.coerceIn(0, 4)),
+        strips = fixedStrips,
+        menu = fixedMenu,
+        tabs = tabs.copy(
+            columns = tabs.columns.coerceIn(1, 3),
+            buttons = tabs.buttons.distinct().filter { it != BarItem.ADDRESS }.take(6),
+        ),
+        start = start.copy(blocks = start.blocks.distinct()),
+    )
+}

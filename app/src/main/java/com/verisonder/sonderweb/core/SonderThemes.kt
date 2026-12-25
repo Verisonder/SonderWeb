@@ -1,0 +1,105 @@
+package com.verisonder.sonderweb.core
+
+import com.verisonder.sonderweb.core.BarItem.ADDRESS
+import com.verisonder.sonderweb.core.BarItem.BACK
+import com.verisonder.sonderweb.core.BarItem.HOME
+import com.verisonder.sonderweb.core.BarItem.MENU
+import com.verisonder.sonderweb.core.BarItem.NEW_TAB
+import com.verisonder.sonderweb.core.BarItem.RELOAD
+import com.verisonder.sonderweb.core.BarItem.SEARCH
+import com.verisonder.sonderweb.core.BarItem.TABS
+
+/** The official themes, by SondeR: always in the app, first on the themes page. */
+object SonderThemes {
+    const val AUTHOR = "SondeR"
+
+    private fun rgb(v: Long) = (0xFF000000L or v).toInt()
+
+    /** Everything at the thumb: one floating bar, a menu of square buttons that light up. */
+    val Thumbline = ThemeSpec(
+        id = "thumbline",
+        name = "Thumbline",
+        author = AUTHOR,
+        about = "Everything within reach of your thumb.",
+        colors = ThemeColors(
+            dark = true, bg = rgb(0x0D1716), bar = rgb(0x16211F), field = rgb(0x0A1211), card = rgb(0x121D1B),
+            line = rgb(0x33433F), text = rgb(0xE6EFEC), mute = rgb(0x8FA39D), accent = rgb(0xFFB980), onAccent = rgb(0x231508),
+        ),
+        surface = SurfaceSpec(corner = 24, border = 1, shade = Shade.NONE),
+        font = ThemeFont.MANROPE,
+        icons = ThemeIcons.LINE,
+        strips = listOf(StripSpec(Edge.BOTTOM, listOf(listOf(ADDRESS, NEW_TAB, TABS, MENU)), floating = true, margin = 16, height = 62, corner = 24)),
+        menu = MenuSpec(
+            style = MenuStyle.SHEET,
+            tiles = listOf(MenuItem.BOOKMARK, MenuItem.DESKTOP, MenuItem.START_PAGE, MenuItem.TRANSLATE, MenuItem.PRINT, MenuItem.FORWARD, MenuItem.RELOAD, MenuItem.SEND, MenuItem.SHRED, MenuItem.DOWNLOADS),
+            rows = listOf(MenuItem.FIND, MenuItem.SHARE, MenuItem.PIP, MenuItem.PASSWORD, MenuItem.EXTENSIONS, MenuItem.SETTINGS),
+        ),
+        tabs = TabsSpec(TabsStyle.GRID, fromBottom = true, buttons = listOf(NEW_TAB, BarItem.HISTORY, BarItem.BOOKMARKS, BarItem.PRIVATE, TABS, MENU)),
+        start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES), art = StartArt.WAVES),
+    )
+
+    /** Thumbline with a see-through bar in two pieces. */
+    val ThumblineGlass = Thumbline.copy(
+        id = "thumbline-glass",
+        name = "Thumbline Glass",
+        about = "Thumbline with a glass bar in two pieces.",
+        surface = SurfaceSpec(corner = 30, border = 1, shade = Shade.SOFT, fill = Fill.GLASS),
+        icons = ThemeIcons.BOLD,
+        strips = listOf(StripSpec(Edge.BOTTOM, listOf(listOf(BACK, ADDRESS, NEW_TAB), listOf(TABS, MENU)), floating = true, margin = 16, height = 60, corner = 30)),
+    )
+
+    /** A pixel console: the address on top, five big keys below. */
+    val Cartridge = ThemeSpec(
+        id = "cartridge",
+        name = "Cartridge",
+        author = AUTHOR,
+        about = "Five big keys and a menu that fills the screen.",
+        colors = ThemeColors(
+            dark = false, bg = rgb(0xC7B6FF), bar = rgb(0xFF6F9F), field = rgb(0xFBF7FF), card = rgb(0xFBF7FF),
+            line = rgb(0x1C1633), text = rgb(0x1C1633), mute = rgb(0x1C1633), accent = rgb(0x7FE8BD), onAccent = rgb(0x1C1633),
+        ),
+        surface = SurfaceSpec(corner = 0, border = 3, shade = Shade.HARD),
+        font = ThemeFont.PIXEL,
+        icons = ThemeIcons.PIXEL,
+        strips = listOf(
+            StripSpec(Edge.TOP, listOf(listOf(ADDRESS, RELOAD)), height = 58, corner = 0),
+            StripSpec(Edge.BOTTOM, listOf(listOf(BACK, HOME, NEW_TAB, TABS, MENU)), height = 88, corner = 0, labels = true),
+        ),
+        menu = MenuSpec(
+            style = MenuStyle.FULL,
+            tiles = listOf(MenuItem.BOOKMARKS, MenuItem.HISTORY, MenuItem.DOWNLOADS, MenuItem.FIND, MenuItem.DESKTOP, MenuItem.PRINT, MenuItem.SHARE, MenuItem.NEW_PRIVATE, MenuItem.SHRED, MenuItem.TRANSLATE, MenuItem.EXTENSIONS, MenuItem.SETTINGS),
+            rows = emptyList(),
+            columns = 3,
+            tileLabels = true,
+        ),
+        tabs = TabsSpec(TabsStyle.LIST),
+        start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES, StartBlock.RECENT), clock = ClockStyle.WINDOW, art = StartArt.CHECKS),
+    )
+
+    /** No bar: a dock on the side, the address in a small pill, tabs stacked like cards. */
+    val Sidecar = ThemeSpec(
+        id = "sidecar",
+        name = "Sidecar",
+        author = AUTHOR,
+        about = "A dock on the side instead of a bar.",
+        colors = ThemeColors(
+            dark = false, bg = rgb(0xDFEEFA), bar = rgb(0xFFFFFF), field = rgb(0xFFFFFF), card = rgb(0xFFFFFF),
+            line = rgb(0xC3D6E6), text = rgb(0x10233A), mute = rgb(0x4A6078), accent = rgb(0xD93A22), onAccent = rgb(0xFFFFFF),
+        ),
+        surface = SurfaceSpec(corner = 34, border = 0, shade = Shade.SOFT),
+        font = ThemeFont.BRICOLAGE,
+        icons = ThemeIcons.BOLD,
+        strips = listOf(
+            StripSpec(Edge.RIGHT, listOf(listOf(SEARCH, NEW_TAB, TABS, BarItem.BOOKMARKS, MENU)), floating = true, margin = 10, height = 64, corner = 32, wrap = true),
+            StripSpec(Edge.BOTTOM, listOf(listOf(ADDRESS)), floating = true, margin = 10, height = 58, corner = 29, wrap = true),
+        ),
+        menu = MenuSpec(
+            style = MenuStyle.BUBBLES,
+            rows = listOf(MenuItem.SETTINGS, MenuItem.EXTENSIONS, MenuItem.DOWNLOADS, MenuItem.HISTORY, MenuItem.PRINT, MenuItem.TRANSLATE, MenuItem.DESKTOP, MenuItem.FIND, MenuItem.SHARE),
+        ),
+        tabs = TabsSpec(TabsStyle.STACK),
+        start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES), clock = ClockStyle.STACKED, sites = SitesStyle.WORDS, art = StartArt.DISC),
+    )
+
+    val all = listOf(Thumbline, ThumblineGlass, Cartridge, Sidecar)
+}
