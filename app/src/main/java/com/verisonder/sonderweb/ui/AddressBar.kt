@@ -361,6 +361,7 @@ internal fun Omnibox(
     // Only as wide as the address, and the uBlock count (a theme's narrow field leaves it out).
     wrap: Boolean = false,
     shield: Boolean = true,
+    font: androidx.compose.ui.text.font.FontFamily? = null,
 ) {
     val p = LocalPalette.current
     Row(
@@ -406,6 +407,7 @@ internal fun Omnibox(
             host.ifEmpty { "Search or type address" },
             color = if (host.isEmpty()) p.faint else p.text,
             fontSize = 15.sp,
+            fontFamily = font,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = !wrap),

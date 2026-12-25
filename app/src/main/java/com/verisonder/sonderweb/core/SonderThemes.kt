@@ -35,7 +35,7 @@ object SonderThemes {
             rows = listOf(MenuItem.FIND, MenuItem.SHARE, MenuItem.PIP, MenuItem.PASSWORD, MenuItem.EXTENSIONS, MenuItem.SETTINGS),
         ),
         tabs = TabsSpec(TabsStyle.GRID, fromBottom = true, buttons = listOf(NEW_TAB, BarItem.HISTORY, BarItem.BOOKMARKS, BarItem.PRIVATE, TABS, MENU)),
-        start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES), art = StartArt.WAVES),
+        start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES), art = StartArt.WAVES, artColor = rgb(0x58A08A), sitesLow = true),
     )
 
     /** Thumbline with a see-through bar in two pieces. */
@@ -73,7 +73,7 @@ object SonderThemes {
             tileLabels = true,
         ),
         tabs = TabsSpec(TabsStyle.LIST),
-        start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES, StartBlock.RECENT), clock = ClockStyle.WINDOW, art = StartArt.CHECKS),
+        start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES, StartBlock.RECENT), clock = ClockStyle.WINDOW, art = StartArt.CHECKS, artColor = rgb(0xB9A5FB)),
     )
 
     /** No bar: a dock on the side, the address in a small pill, tabs stacked like cards. */
@@ -98,7 +98,7 @@ object SonderThemes {
             rows = listOf(MenuItem.SETTINGS, MenuItem.EXTENSIONS, MenuItem.DOWNLOADS, MenuItem.HISTORY, MenuItem.PRINT, MenuItem.TRANSLATE, MenuItem.DESKTOP, MenuItem.FIND, MenuItem.SHARE),
         ),
         tabs = TabsSpec(TabsStyle.STACK),
-        start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES), clock = ClockStyle.STACKED, sites = SitesStyle.WORDS, art = StartArt.DISC),
+        start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES), clock = ClockStyle.STACKED, sites = SitesStyle.WORDS, art = StartArt.DISC, artColor = rgb(0xFFFFFF), sitesLow = true),
     )
 
     val all = listOf(Thumbline, ThumblineGlass, Cartridge, Sidecar)

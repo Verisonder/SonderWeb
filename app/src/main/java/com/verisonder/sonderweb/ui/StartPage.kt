@@ -240,6 +240,11 @@ fun StartPage(ui: UiState, preview: com.verisonder.sonderweb.browser.Tab? = null
         StartPageBody(ui, preview)
         return
     }
+    val theme = com.verisonder.sonderweb.data.AppTheme.current
+    if (theme != null) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides paletteOf(theme)) { ThemeStart(ui, tab, theme, small = preview != null) }
+        return
+    }
     val look = startLook(ui)
     androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides look.palette) {
         Box(Modifier.fillMaxSize().background(look.color)) {
@@ -436,7 +441,7 @@ private fun StartPageBody(ui: UiState, preview: com.verisonder.sonderweb.browser
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-private fun ShortcutGrid(
+internal fun ShortcutGrid(
     shortcuts: List<Shortcut>,
     onOpen: (Shortcut) -> Unit,
     onEdit: (Int) -> Unit,
@@ -608,7 +613,7 @@ private fun ShortcutGrid(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
-                        Modifier.size(52.dp).clip(RoundedCornerShape(15.dp)).background(p.field),
+                        Modifier.size(52.dp).clip(RoundedCornerShape(LocalTileCorner.current + 1.dp)).background(p.field),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Outlined.Add, "Add shortcut", tint = p.mute, modifier = Modifier.size(22.dp))
@@ -623,6 +628,9 @@ private fun ShortcutGrid(
     }
 }
 
+/** How round the start page's icons are (a theme can change it). */
+internal val LocalTileCorner = androidx.compose.runtime.staticCompositionLocalOf { 14.dp }
+
 /**
  * A site's icon, like an app on a home screen: the icon itself with no grey tile behind it
  * (square ones get rounded corners, shaped ones keep their shape). Sites with only a tiny favicon
@@ -632,7 +640,7 @@ private fun ShortcutGrid(
 private fun SiteTile(host: String, title: String) {
     val p = LocalPalette.current
     val bmp = SiteIcons.icons[host]
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(LocalTileCorner.current)
     // A logo rather than an app-style icon (YouTube's play button, Gmail's M: wider than tall):
     // drawn a little smaller and uncut, so it fits and stays sharp.
     val logo = bmp != null && bmp.width >= 64 && kotlin.math.abs(bmp.width - bmp.height) > minOf(bmp.width, bmp.height) / 8
@@ -681,7 +689,7 @@ private fun SiteTile(host: String, title: String) {
 }
 
 @Composable
-private fun ShortcutDialog(
+internal fun ShortcutDialog(
     existing: Shortcut?,
     onDismiss: () -> Unit,
     onSave: (Shortcut) -> Unit,
@@ -922,7 +930,7 @@ private fun ShortcutMenuRow(
 
 /** The start page's extra rows (Settings › Start page › Advanced), each only when switched on. */
 @Composable
-private fun StartSections(ui: UiState, tab: com.verisonder.sonderweb.browser.Tab) {
+internal fun StartSections(ui: UiState, tab: com.verisonder.sonderweb.browser.Tab) {
     val prefs = Browser.prefs
     val profile = com.verisonder.sonderweb.data.Profiles.current
     var version by remember { mutableIntStateOf(0) }
@@ -1040,7 +1048,7 @@ private fun SiteRow(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
-                        Modifier.size(52.dp).clip(RoundedCornerShape(15.dp)).background(p.field),
+                        Modifier.size(52.dp).clip(RoundedCornerShape(LocalTileCorner.current + 1.dp)).background(p.field),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(Icons.Outlined.Add, "Add to $title", tint = p.mute, modifier = Modifier.size(22.dp))

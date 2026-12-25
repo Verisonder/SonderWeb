@@ -119,6 +119,24 @@ fun TabsScreen(ui: UiState) {
         return
     }
 
+    // A theme lays the tabs out its own way (not while you're in a private tab).
+    val look = if (Browser.current?.isPrivate == true) null else com.verisonder.sonderweb.data.AppTheme.current
+    if (look != null) {
+        ThemeTabs(ui, look, list, grid, accent, privateMode, onPrivate = { privateMode = it }) {
+            if (remote.isNotEmpty()) {
+                item(key = "remote", span = { GridItemSpan(maxLineSpan) }) {
+                    RemoteRow(remote) { showRemote = true }
+                }
+            }
+            if (inactive.isNotEmpty()) {
+                item(key = "inactive", span = { GridItemSpan(maxLineSpan) }) {
+                    InactiveRow(inactive.size) { showInactive = true }
+                }
+            }
+        }
+        return
+    }
+
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier
@@ -537,7 +555,7 @@ private fun TabCard(ui: UiState, tab: Tab, selected: Boolean, accent: Color, mod
  * its width (or flick it) and it slides off and closes, otherwise it springs back.
  */
 @Composable
-private fun SwipeToClose(tab: Tab, modifier: Modifier, content: @Composable () -> Unit) {
+internal fun SwipeToClose(tab: Tab, modifier: Modifier, overflows: Boolean = false, content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
     val dx = remember(tab.id) { Animatable(0f) }
     var width by remember { mutableIntStateOf(1) }
@@ -548,6 +566,8 @@ private fun SwipeToClose(tab: Tab, modifier: Modifier, content: @Composable () -
             .onSizeChanged { width = it.width.coerceAtLeast(1) }
             .graphicsLayer {
                 translationX = dx.value
+                // Fading must not cut off what reaches outside (a theme's stacked cards, hard shadows).
+                if (overflows) compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                 alpha = 1f - 0.8f * (abs(dx.value) / width).coerceIn(0f, 1f)
             }
             .pointerInput(tab.id) {

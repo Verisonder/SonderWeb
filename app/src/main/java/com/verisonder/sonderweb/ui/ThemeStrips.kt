@@ -84,12 +84,13 @@ import com.verisonder.sonderweb.core.Shade
 import com.verisonder.sonderweb.core.StripColor
 import com.verisonder.sonderweb.core.StripSpec
 import com.verisonder.sonderweb.core.SurfaceSpec
+import com.verisonder.sonderweb.core.ThemeFont
 import com.verisonder.sonderweb.core.ThemeIcons
 import com.verisonder.sonderweb.core.ThemeSpec
 import com.verisonder.sonderweb.core.UrlText
 
 /** Room under a hard shadow, and how far it falls. */
-private val HardDrop = 4.dp
+internal val HardDrop = 4.dp
 
 /** Where a strip sits. A pill only as wide as its address goes to the side the dock is on. */
 fun ThemeSpec.stripSpot(s: StripSpec): Alignment {
@@ -111,7 +112,7 @@ private fun Palette.on(c: StripColor): Palette = when (c) {
 }
 
 /** A theme's surface: its shadow, colour and border, clipped to [corner]. */
-private fun Modifier.surface(s: SurfaceSpec, corner: Dp, color: Color, line: Color): Modifier {
+internal fun Modifier.surface(s: SurfaceSpec, corner: Dp, color: Color, line: Color): Modifier {
     val shape = RoundedCornerShape(corner)
     val glass = s.fill == Fill.GLASS
     return this
@@ -319,6 +320,8 @@ private fun StripAddress(ui: UiState, tab: Tab?, look: ThemeSpec, s: StripSpec, 
             color = if (look.surface.fill == Fill.GLASS && s.floating) Color.Transparent else p.field,
             wrap = pill,
             shield = maxWidth >= 190.dp,
+            // In pixel letters a 5 looks like an S: an address has to be told apart exactly.
+            font = if (look.font == ThemeFont.PIXEL) InterFonts else null,
         )
         NewTabBubble(pop, top)
     }
@@ -379,7 +382,7 @@ private fun StripButton(item: BarItem, ui: UiState, tab: Tab?, look: ThemeSpec, 
         if (item == BarItem.MENU) {
             if (com.verisonder.sonderweb.data.AppUpdate.available != null) UpdateDot(Modifier.align(Alignment.TopEnd).padding(8.dp))
             // The menu has the theme's own colours, whatever the strip is painted with.
-            if (tab != null) CompositionLocalProvider(LocalPalette provides paletteOf(look)) { BrowserMenu(ui, tab, top) }
+            if (tab != null) CompositionLocalProvider(LocalPalette provides paletteOf(look)) { BrowserMenu(ui, tab, top, look) }
         }
     }
 }
@@ -421,7 +424,7 @@ private fun label(item: BarItem): String = when (item) {
 }
 
 @Composable
-private fun stripIcon(item: BarItem, set: ThemeIcons, stop: Boolean): Painter {
+internal fun stripIcon(item: BarItem, set: ThemeIcons, stop: Boolean): Painter {
     if (set == ThemeIcons.SONDER) return rememberVectorPainter(if (stop) Icons.Outlined.Close else usualIcon(item))
     return painterResource(drawn(item, set, stop))
 }

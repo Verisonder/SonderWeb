@@ -118,6 +118,10 @@ data class StartSpec(
     val clock: ClockStyle = ClockStyle.LINE,
     val sites: SitesStyle = SitesStyle.TILES,
     val art: StartArt = StartArt.NONE,
+    /** The colour the [art] is drawn in (0 = the theme's line colour). */
+    val artColor: Int = 0,
+    /** Your sites at the bottom, near the thumb, instead of under the clock. */
+    val sitesLow: Boolean = false,
 )
 
 /** The WCAG contrast of two colours, 1 (the same) to 21 (black on white). */

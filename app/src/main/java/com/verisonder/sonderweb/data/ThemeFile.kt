@@ -70,6 +70,7 @@ object ThemeFile {
         })
         .put("start", with(t.start) {
             JSONObject().put("blocks", names(blocks)).put("clock", clock.name).put("sites", sites.name).put("art", art.name)
+                .put("art_color", if (artColor == 0) "" else hex(artColor)).put("sites_low", sitesLow)
         })
         .toString(2)
 
@@ -127,6 +128,8 @@ object ThemeFile {
                 clock = pick(start.optString("clock"), ClockStyle.LINE),
                 sites = pick(start.optString("sites"), SitesStyle.TILES),
                 art = pick(start.optString("art"), StartArt.NONE),
+                artColor = if (start.optString("art_color").isEmpty()) 0 else color(start, "art_color"),
+                sitesLow = start.optBoolean("sites_low"),
             ),
         ).safe()
     }

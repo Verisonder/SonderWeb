@@ -79,13 +79,15 @@ import com.verisonder.sonderweb.browser.Tab
 import com.verisonder.sonderweb.browser.Printing
 import com.verisonder.sonderweb.browser.Translate
 import com.verisonder.sonderweb.browser.Ublock
+import com.verisonder.sonderweb.core.MenuItem
+import com.verisonder.sonderweb.core.ThemeSpec
 import com.verisonder.sonderweb.core.UrlText
 import com.verisonder.sonderweb.data.Shortcut
 
 /** The ⋮ menu, Brave-style: a big rounded card, a plain list with icons, page actions as round
  *  buttons. Settings › Tabs › Grouped menu: a sheet from the bottom like Firefox's instead. */
 @Composable
-fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean) {
+fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean, look: ThemeSpec? = null) {
     val p = LocalPalette.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val web = UrlText.isWeb(tab.url)
@@ -112,14 +114,14 @@ fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean) {
     val nav = buildList {
         // Private tabs stay apart: no way into your normal history, downloads or bookmarks from here.
         if (!tab.isPrivate) {
-            add(MenuOption("History", Icons.Outlined.History) { ui.panel = Panel.History; close() })
-            add(MenuOption("Downloads", Icons.Outlined.Download) { ui.panel = Panel.Downloads; close() })
-            add(MenuOption("Bookmarks", Icons.Outlined.Collections) { ui.panel = Panel.Bookmarks; close() })
+            add(MenuOption("History", Icons.Outlined.History, id = MenuItem.HISTORY) { ui.panel = Panel.History; close() })
+            add(MenuOption("Downloads", Icons.Outlined.Download, id = MenuItem.DOWNLOADS) { ui.panel = Panel.Downloads; close() })
+            add(MenuOption("Bookmarks", Icons.Outlined.Collections, id = MenuItem.BOOKMARKS) { ui.panel = Panel.Bookmarks; close() })
         }
     }
     val page = buildList {
         if (!web) return@buildList
-        add(MenuOption("Find in page", Icons.Outlined.FindInPage) {
+        add(MenuOption("Find in page", Icons.Outlined.FindInPage, id = MenuItem.FIND) {
             ui.findQuery = ""
             ui.findResult = ""
             ui.finding = true
@@ -127,26 +129,26 @@ fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean) {
         })
         // A video is playing: put it in the small window right away.
         if (tab.videoPlaying || tab.mediaPlaying) {
-            add(MenuOption("Picture-in-picture", Icons.Outlined.PictureInPictureAlt) {
+            add(MenuOption("Picture-in-picture", Icons.Outlined.PictureInPictureAlt, id = MenuItem.PIP) {
                 close()
                 if (Browser.host?.enterPip() != true) {
                     Browser.host?.toast("Picture-in-picture is off for SonderWeb in the phone's settings")
                 }
             })
         }
-        add(MenuOption(if (tab.translatedTo != null) "Show original" else "Translate page", Icons.Outlined.Translate) {
+        add(MenuOption(if (tab.translatedTo != null) "Show original" else "Translate page", Icons.Outlined.Translate, id = MenuItem.TRANSLATE, on = tab.translatedTo != null) {
             Translate.toggle(tab)
             close()
         })
         // SonderWeb Sync's passwords: fill in one saved for another site (e.g. Amazon's on Prime Video).
         if (com.verisonder.sonderweb.sync.FxSync.enabled && com.verisonder.sonderweb.sync.FxSync.fillPasswords) {
-            add(MenuOption("Fill a saved password", Icons.Outlined.VpnKey) {
+            add(MenuOption("Fill a saved password", Icons.Outlined.VpnKey, id = MenuItem.PASSWORD) {
                 close()
                 com.verisonder.sonderweb.browser.Prompts.fillFromOthers(tab)
             })
         }
         // Android's print screen: Save as PDF or a printer.
-        add(MenuOption("Print", Icons.Outlined.Print) {
+        add(MenuOption("Print", Icons.Outlined.Print, id = MenuItem.PRINT) {
             close()
             Printing.print(tab)
         })
@@ -154,6 +156,8 @@ fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean) {
             add(MenuOption(
                 if (bookmarked) "Remove bookmark" else "Add bookmark",
                 if (bookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                id = MenuItem.BOOKMARK,
+                on = bookmarked,
             ) {
                 if (bookmarked) {
                     Browser.marks.removeBookmark(tab.url)
@@ -168,23 +172,23 @@ fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean) {
         }
         // Firefox Sync (SonderWeb Sync, signed in): open this page on another of your devices.
         if (!tab.isPrivate && com.verisonder.sonderweb.sync.FxSync.signedIn) {
-            add(MenuOption("Send to device", Icons.Outlined.Devices) {
+            add(MenuOption("Send to device", Icons.Outlined.Devices, id = MenuItem.SEND) {
                 ui.sendTab = tab.title to tab.url
                 close()
             })
         }
-        add(MenuOption("Desktop site", Icons.Outlined.Computer, toggle = tab.desktop) { Browser.setDesktop(tab, !tab.desktop) })
+        add(MenuOption("Desktop site", Icons.Outlined.Computer, toggle = tab.desktop, id = MenuItem.DESKTOP, on = tab.desktop) { Browser.setDesktop(tab, !tab.desktop) })
         // Like Brave's "Shred site data" (private tabs forget everything anyway).
         if (!tab.isPrivate) {
-            add(MenuOption("Shred site data", ShredIcon) {
+            add(MenuOption("Shred site data", ShredIcon, id = MenuItem.SHRED) {
                 ui.shred = Browser.siteOf(tab.url)
                 close()
             })
         }
     }
-    val extensions = MenuOption("Extensions", Icons.Outlined.Extension) { ui.panel = Panel.Extensions; close() }
+    val extensions = MenuOption("Extensions", Icons.Outlined.Extension, id = MenuItem.EXTENSIONS) { ui.panel = Panel.Extensions; close() }
     val app = buildList {
-        add(MenuOption("Settings", Icons.Outlined.Settings, dot = com.verisonder.sonderweb.data.AppUpdate.available != null) {
+        add(MenuOption("Settings", Icons.Outlined.Settings, dot = com.verisonder.sonderweb.data.AppUpdate.available != null, id = MenuItem.SETTINGS) {
             ui.panel = Panel.Settings
             close()
         })
@@ -216,6 +220,52 @@ fun BrowserMenu(ui: UiState, tab: Tab, top: Boolean) {
 
     // The menu keeps its normal size however big the bar is.
     Unscaled {
+        // A theme arranges the same options its own way, with the ones the usual menus keep in
+        // their row of buttons.
+        if (look != null) {
+            val more = buildList {
+                if (web) {
+                    add(MenuOption("Share", Icons.Outlined.Share, id = MenuItem.SHARE) {
+                        Browser.host?.share(tab.url, tab.title)
+                        close()
+                    })
+                    if (!tab.isPrivate) {
+                        add(MenuOption(
+                            if (pinned) "Remove from start page" else "Add to start page",
+                            if (pinned) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                            id = MenuItem.START_PAGE,
+                            on = pinned,
+                        ) { togglePinned() })
+                    }
+                }
+                if (tab.canGoForward) {
+                    add(MenuOption("Forward", Icons.AutoMirrored.Outlined.ArrowForward, id = MenuItem.FORWARD) {
+                        tab.session.goForward()
+                        close()
+                    })
+                }
+                if (!tab.isBlank) {
+                    add(MenuOption(
+                        if (tab.loading) "Stop" else "Reload",
+                        if (tab.loading) Icons.Outlined.Close else Icons.Outlined.Refresh,
+                        id = MenuItem.RELOAD,
+                    ) {
+                        if (tab.loading) tab.session.stop() else Browser.refresh(tab)
+                        close()
+                    })
+                }
+                add(MenuOption("New tab", Icons.Outlined.Add, id = MenuItem.NEW_TAB) {
+                    close()
+                    Browser.newTab(null, isPrivate = tab.isPrivate)
+                })
+                add(MenuOption("New private tab", Icons.Outlined.VisibilityOff, id = MenuItem.NEW_PRIVATE) {
+                    close()
+                    Browser.newTab(null, isPrivate = true)
+                })
+            }
+            ThemeMenu(ui, tab, look, top, nav + page + extensions + app + jumps + more, close)
+            return@Unscaled
+        }
         if (remember(ui.menu) { Browser.prefs.menuGrid }) {
             GroupedSheet(expanded = ui.menu, onDismiss = close) {
                 CardGroup(
@@ -451,11 +501,14 @@ private fun androidx.compose.foundation.layout.RowScope.BottomAction(icon: Image
 }
 
 /** One option of the menu. [toggle]: an on/off option (Desktop site), null for a plain action. */
-private class MenuOption(
+internal class MenuOption(
     val label: String,
     val icon: ImageVector,
     val dot: Boolean = false,
     val toggle: Boolean? = null,
+    /** What it is, for themes that arrange the menu; [on]: lit there. */
+    val id: MenuItem? = null,
+    val on: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -631,10 +684,11 @@ fun UpdateDot(modifier: Modifier = Modifier) {
  * is drawn whole (the standard dropdown cut it off at the edge). Opens from the ⋮ button's corner.
  */
 @Composable
-private fun MenuPopup(
+internal fun MenuPopup(
     expanded: Boolean,
     top: Boolean,
     onDismiss: () -> Unit,
+    corner: androidx.compose.ui.unit.Dp = 26.dp,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     val state = remember { androidx.compose.animation.core.MutableTransitionState(false) }
@@ -647,7 +701,7 @@ private fun MenuPopup(
     val gapPx = with(d) { 4.dp.roundToPx() }
     val maxH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp - 96.dp
     val origin = androidx.compose.ui.graphics.TransformOrigin(0.9f, if (top) 0f else 1f)
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(corner)
     androidx.compose.ui.window.Popup(
         popupPositionProvider = remember(top, marginPx, gapPx) {
             object : androidx.compose.ui.window.PopupPositionProvider {
