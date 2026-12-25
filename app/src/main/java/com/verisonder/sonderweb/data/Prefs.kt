@@ -470,6 +470,11 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putString("look", v).apply()
 
     /** The themes you made, as a JSON list. */
+    /** The theme being made, until it's saved or dropped: Android may close the app in between. */
+    var themeDraft: String
+        get() = sp.getString("theme_draft", "") ?: ""
+        set(v) = sp.edit().putString("theme_draft", v).apply()
+
     var myThemes: String
         get() = sp.getString("my_themes", "") ?: ""
         set(v) = sp.edit().putString("my_themes", v).apply()

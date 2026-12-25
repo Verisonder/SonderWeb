@@ -181,14 +181,49 @@ object ThemeFiles {
         return image
     }
 
+    private fun named(context: Context): String {
+        val prefs = Prefs(context)
+        return prefs.look + prefs.myThemes + prefs.themeWallpapers.values.joinToString()
+    }
+
+    /** The pictures and fonts your settings mention, for a backup. */
+    internal fun forBackup(context: Context): List<File> {
+        val used = named(context)
+        return folder(context).listFiles().orEmpty().filter { isThemeFile(it.name) && it.name in used }
+    }
+
+    /** One of them back from a backup: only if [from] really holds what [name] says. */
+    internal fun fromBackup(context: Context, name: String, from: java.io.InputStream): Boolean {
+        if (!isThemeFile(name)) return false
+        folder(context).mkdirs()
+        val to = File(folder(context), name)
+        if (to.isFile) return true
+        val tmp = File.createTempFile("new", ".tmp", folder(context))
+        try {
+            tmp.outputStream().use { out ->
+                val buffer = ByteArray(64 * 1024)
+                var size = 0
+                while (true) {
+                    val n = from.read(buffer)
+                    if (n < 0) break
+                    size += n
+                    if (size > MAX_FONT) return false
+                    out.write(buffer, 0, n)
+                }
+            }
+            return sha1(tmp) == name.substringBefore('.') && tmp.renameTo(to)
+        } finally {
+            tmp.delete()
+        }
+    }
+
     /** Throws away what no theme, saved, in use or on a widget, mentions any more. */
     fun clean(context: Context) {
         val app = context.applicationContext
         scope.launch(Dispatchers.IO) {
             runCatching {
                 val all = folder(app).listFiles() ?: return@runCatching
-                val prefs = Prefs(app)
-                val used = prefs.look + prefs.myThemes + prefs.themeWallpapers.values.joinToString() +
+                val used = named(app) + Prefs(app).themeDraft +
                     app.getSharedPreferences("widgets", Context.MODE_PRIVATE).all.values.joinToString { it.toString() }
                 all.filter { it.name !in used }.forEach { it.delete() }
             }

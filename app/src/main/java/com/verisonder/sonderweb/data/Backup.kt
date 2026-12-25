@@ -27,6 +27,9 @@ object Backup {
     private const val DATA = "sonderweb-backup.json"
     private const val WALLPAPER = "start_wallpaper.jpg"
 
+    /** Before the name of a picture or font of your themes. */
+    private const val THEME_FILES = "theme_files/"
+
     /** The start page's own settings (the rest of the settings file is "Settings"). */
     private val START_KEYS = setOf(
         "shortcuts", "shortcuts_on", "shortcut_add", "shortcut_names", "collections",
@@ -41,7 +44,7 @@ object Backup {
         "tabs", "tab_titles", "tab_colors", "tab_used", "tab_index", "tab_profiles",
         "profiles", "profile", "profiles_on", "profile_google_pictures",
         "split_tabs", "split_history", "split_bookmarks", "split_shortcuts",
-        "closed_tabs", "last_weather", "left_at", "asked_notifications", "ext_setup",
+        "closed_tabs", "last_weather", "left_at", "asked_notifications", "ext_setup", "theme_draft",
     )
 
     private fun partOf(key: String): Part? = when {
@@ -95,6 +98,13 @@ object Backup {
                 wallpaper.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
             }
+            if (Part.SETTINGS in parts) {
+                ThemeFiles.forBackup(context).forEach { f ->
+                    zip.putNextEntry(ZipEntry(THEME_FILES + f.name))
+                    f.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
+            }
         }
         return "Exported " + names(parts, pages)
     }
@@ -135,9 +145,11 @@ object Backup {
         ZipInputStream(bytes.inputStream()).use { zip ->
             while (true) {
                 val e = zip.nextEntry ?: break
-                when (e.name) {
-                    DATA -> json = JSONObject(String(zip.readBytes()))
-                    WALLPAPER -> wallpaper = zip.readBytes()
+                when {
+                    e.name == DATA -> json = JSONObject(String(zip.readBytes()))
+                    e.name == WALLPAPER -> wallpaper = zip.readBytes()
+                    // (What no theme mentions in the end is thrown away at the next start.)
+                    e.name.startsWith(THEME_FILES) && Part.SETTINGS in parts -> ThemeFiles.fromBackup(context, e.name.removePrefix(THEME_FILES), zip)
                 }
             }
         }

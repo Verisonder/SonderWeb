@@ -56,11 +56,13 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -102,12 +104,16 @@ import com.verisonder.sonderweb.core.with
 import com.verisonder.sonderweb.core.withArt
 import com.verisonder.sonderweb.data.AppTheme
 import com.verisonder.sonderweb.data.MyThemes
+import com.verisonder.sonderweb.data.ThemeFile
 import com.verisonder.sonderweb.data.ThemeFiles
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 /** A theme while it's being made. [from]: what it started as; [isNew]: not saved before. */
-class ThemeDraft(start: ThemeSpec, from: String, val isNew: Boolean) {
+class ThemeDraft(private val start: ThemeSpec, from: String, val isNew: Boolean) {
     var spec by mutableStateOf(start)
         private set
     var from by mutableStateOf(from)
@@ -174,6 +180,27 @@ class ThemeDraft(start: ThemeSpec, from: String, val isNew: Boolean) {
         from = name
         jumps++
     }
+
+    /** Written down for when Android closes the app; "" while nothing has changed. */
+    fun note(): String {
+        if (spec == start) return ""
+        // (A theme read back always has a name, so an empty one is kept beside it.)
+        return JSONObject().put("start", ThemeFile.write(start)).put("start_name", start.name).put("now", ThemeFile.write(spec)).put("name", spec.name)
+            .put("from", from).put("new", isNew).toString()
+    }
+
+    companion object {
+        /** The draft in [note], as it was; null when there's none. */
+        fun read(note: String): ThemeDraft? = runCatching {
+            if (note.isEmpty()) return null
+            val o = JSONObject(note)
+            val now = ThemeFile.read(o.getString("now"))?.copy(name = o.getString("name")) ?: return null
+            val start = ThemeFile.read(o.getString("start"))?.copy(name = o.getString("start_name")) ?: return null
+            // The theme it changes may be deleted by now: then it's a new one.
+            val new = o.getBoolean("new") || MyThemes.list.none { it.id == now.id }
+            ThemeDraft(start, o.getString("from"), new).also { it.set(now) }
+        }.getOrNull()
+    }
 }
 
 enum class Level(val label: String) { BASIC("Basic"), ADVANCED("Advanced"), CODE("Code") }
@@ -203,6 +230,7 @@ private fun OwnLook(ui: UiState, content: @Composable () -> Unit) {
 
 private fun leave(ui: UiState) {
     ui.settingsPage = "Make"
+    Browser.prefs.themeDraft = ""
     ui.draft = null
 }
 
@@ -235,6 +263,19 @@ private fun ThemeEditor(ui: UiState, draft: ThemeDraft) = OwnLook(ui) {
         if (draft.changed || !read) leaving = true else leave(ui)
     }
     BackHandler(onBack = close)
+    // Noted as you go, a moment after each change.
+    LaunchedEffect(draft) {
+        var noted = false
+        snapshotFlow { draft.spec }.collectLatest {
+            delay(500)
+            val note = draft.note()
+            // (Nothing changed: an older unfinished one stays. Left already: nothing to keep.)
+            if (ui.draft === draft && (noted || note.isNotEmpty())) {
+                Browser.prefs.themeDraft = note
+                noted = true
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(p.bg)) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -707,6 +748,25 @@ internal fun MyThemesPage(ui: UiState, onOptions: () -> Unit) {
     asking?.let { ThemeSheet(ui, it) { asking = null } }
     var sharing by remember { mutableStateOf<ThemeSpec?>(null) }
     sharing?.let { ShareTheme(ui, it) { sharing = null } }
+    // One that wasn't finished when the app was closed.
+    var unfinished by remember { mutableStateOf(ThemeDraft.read(Browser.prefs.themeDraft)) }
+    unfinished?.let { d ->
+        Row(
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp).fillMaxWidth().settingsCard(18.dp).padding(start = 18.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(d.spec.name.ifEmpty { "New theme" }, color = p.text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Not finished", color = p.faint, fontSize = 13.sp)
+            }
+            Small("Delete", p.mute) {
+                Browser.prefs.themeDraft = ""
+                unfinished = null
+            }
+            Spacer(Modifier.width(6.dp))
+            Small("Continue", p.accentInk) { ui.draft = d }
+        }
+    }
 
     val shape = RoundedCornerShape(20.dp)
     (listOf<ThemeSpec?>(null) + MyThemes.list).chunked(2).forEach { line ->
