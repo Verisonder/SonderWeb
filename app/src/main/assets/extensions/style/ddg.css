@@ -29,8 +29,8 @@ html.sw-look article[data-testid="result"] ul {
   display: none !important;
 }
 
-/* No empty band where the logo was. */
-html.sw-look #header_wrapper, html.sw-look .header-wrap { height: auto !important; min-height: 0 !important; padding-top: 8px !important; }
+/* No empty band where the logo was, only a little room above the search box. */
+html.sw-look #header_wrapper, html.sw-look .header-wrap { height: auto !important; min-height: 0 !important; padding-top: 16px !important; }
 html.sw-look #header { padding-top: 0 !important; height: auto !important; }
 
 /* The search box: one rounded field, like the address bar. */

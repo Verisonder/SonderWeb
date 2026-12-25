@@ -308,8 +308,15 @@ fun BrowserScreen(activity: MainActivity) {
     // The strip by the camera hole shows only at the top of a page: once you scroll, the page
     // glides up and fills the screen to the very top.
     val stripState = animateFloatAsState(
-        // With the bar swiped away the status bar is gone too: the page goes to the very top.
-        targetValue = if (pageAtTop && !(dynamicStatus && hideNavigation)) safeTop.toFloat() else 0f,
+        targetValue = when {
+            // With the bar swiped away the status bar is gone too: the page goes to the very top.
+            // Folded into the round button it stays that way from page to page, so at a page's own
+            // top it still keeps clear of the camera hole.
+            dynamicStatus && hideNavigation ->
+                if (folds && tab?.atTop != false) WindowInsets.displayCutout.getTop(density).toFloat() else 0f
+            pageAtTop -> safeTop.toFloat()
+            else -> 0f
+        },
         animationSpec = spring(dampingRatio = 1f, stiffness = 500f),
         label = "strip",
     )
