@@ -68,8 +68,8 @@ object StartBackground {
         loadedStamp = -1L
     }
 
-    /** The picture at [uri] as a JPEG in [target], the right way up and about the size of the screen. */
-    internal fun copyTo(context: Context, uri: Uri, target: File): Boolean {
+    /** The picture at [uri] as a JPEG in [into], the right way up and about the size of the screen. */
+    internal fun copyTo(context: Context, uri: Uri, into: File): Boolean {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return false
@@ -93,8 +93,8 @@ object StartBackground {
         if (turn != 0f) {
             bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(turn) }, true)
         }
-        val tmp = File(context.filesDir, target.name + ".part")
+        val tmp = File(context.filesDir, into.name + ".part")
         tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-        return tmp.renameTo(target)
+        return tmp.renameTo(into)
     }
 }
