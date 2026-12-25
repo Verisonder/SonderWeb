@@ -84,4 +84,30 @@ class ThemeSpecTest {
     fun onlyADockWithAnAddressPillFolds() {
         assertEquals(listOf("sidecar"), SonderThemes.all.filter { it.folds }.map { it.id })
     }
+
+    @Test
+    fun ourThemesComeInLightAndDark() {
+        SonderThemes.all.forEach { t ->
+            assertEquals(t.name, true, t.shown(true).colors.dark)
+            assertEquals(t.name, false, t.shown(false).colors.dark)
+            // There and back again.
+            assertEquals(t.name, t, t.shown(!t.colors.dark).shown(t.colors.dark))
+            assertEquals(t.name, t.shown(!t.colors.dark), t.shown(!t.colors.dark).safe())
+        }
+    }
+
+    @Test
+    fun otherColorsAreCheckedToo() {
+        val t = SonderThemes.Sidecar
+        val o = t.other!!
+        val hidden = t.copy(other = o.copy(colors = o.colors.copy(text = o.colors.field))).safe().shown(true).colors
+        assertTrue(contrast(hidden.text, hidden.field) >= 4.5)
+        // A second light set isn't a dark one.
+        assertEquals(null, t.copy(other = OtherColors(t.colors)).safe().other)
+    }
+
+    @Test
+    fun settingsColumnsAreHeldIn() {
+        assertEquals(4, SonderThemes.Cartridge.copy(settings = SettingsSpec(columns = 99)).safe().settings.columns)
+    }
 }

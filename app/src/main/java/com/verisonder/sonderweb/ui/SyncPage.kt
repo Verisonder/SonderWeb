@@ -86,8 +86,7 @@ internal fun AccountCard(ui: UiState, onOpen: () -> Unit) {
         Modifier
             .padding(start = 16.dp, end = 16.dp, top = 14.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(p.field)
+            .settingsCard(22.dp)
             .clickable { if (signedIn) onOpen() else startSignIn(ui) }
             .padding(horizontal = 18.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,

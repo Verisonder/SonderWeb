@@ -190,21 +190,25 @@ private fun WidgetSettings(start: WidgetLook, onCancel: () -> Unit, onSave: (Wid
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             GroupTitle("Theme")
             Group {
-                Choice("Dark", look.theme == WidgetLook.DARK) { look = look.copy(theme = WidgetLook.DARK) }
-                Choice("Light", look.theme == WidgetLook.LIGHT) { look = look.copy(theme = WidgetLook.LIGHT) }
-                Choice("Follow phone", look.theme == WidgetLook.FOLLOW, "Light or dark with the phone") {
-                    look = look.copy(theme = WidgetLook.FOLLOW)
+                // The theme it has, or the one the browser has, first.
+                val skin = remember { start.skin ?: com.verisonder.sonderweb.data.AppTheme.widget(ctx) }
+                if (skin != null) Choice(skin.name, look.skin != null, "As the theme draws it") { look = look.copy(skin = skin) }
+                fun on(theme: Int) = look.skin == null && look.theme == theme
+                Choice("Dark", on(WidgetLook.DARK)) { look = look.copy(theme = WidgetLook.DARK, skin = null) }
+                Choice("Light", on(WidgetLook.LIGHT)) { look = look.copy(theme = WidgetLook.LIGHT, skin = null) }
+                Choice("Follow phone", on(WidgetLook.FOLLOW), "Light or dark with the phone") {
+                    look = look.copy(theme = WidgetLook.FOLLOW, skin = null)
                 }
                 if (Build.VERSION.SDK_INT >= 31) {
-                    Choice("Material adaptive", look.theme == WidgetLook.ADAPTIVE, "Colours from your wallpaper") {
-                        look = look.copy(theme = WidgetLook.ADAPTIVE)
+                    Choice("Material adaptive", on(WidgetLook.ADAPTIVE), "Colours from your wallpaper") {
+                        look = look.copy(theme = WidgetLook.ADAPTIVE, skin = null)
                     }
                 }
             }
 
             GroupTitle("Icons")
             Group {
-                Toggle("Monochrome icons", "One colour, matching the theme (off: the blue logo)", look.mono) { look = look.copy(mono = it) }
+                if (look.skin == null) Toggle("Monochrome icons", "One colour, matching the theme (off: the blue logo)", look.mono) { look = look.copy(mono = it) }
                 Toggle("Logo", "Show the SonderWeb logo", look.logo) { look = look.copy(logo = it) }
                 if (look.logo) {
                     Choice("Full logo", !look.arcs, "The sphere with its three arcs") { look = look.copy(arcs = false) }
@@ -280,16 +284,19 @@ private fun WidgetSettings(start: WidgetLook, onCancel: () -> Unit, onSave: (Wid
             GroupTitle("Display")
             Group {
                 Toggle("Search label", "Show \"Search\" in the widget", look.label) { look = look.copy(label = it) }
-                Toggle("Drop shadow", null, look.shadow) { look = look.copy(shadow = it) }
+                if (look.skin == null) Toggle("Drop shadow", null, look.shadow) { look = look.copy(shadow = it) }
             }
 
-            GroupTitle("Colours")
-            Group {
-                ColorRow("Background colour", look.bg) { picking = ColorTarget.Background }
-                ColorRow("Text colour", look.text) { picking = ColorTarget.Text }
-                ColorRow("Icon colour", look.tint) { picking = ColorTarget.Icons }
+            // A theme brings its own.
+            if (look.skin == null) {
+                GroupTitle("Colours")
+                Group {
+                    ColorRow("Background colour", look.bg) { picking = ColorTarget.Background }
+                    ColorRow("Text colour", look.text) { picking = ColorTarget.Text }
+                    ColorRow("Icon colour", look.tint) { picking = ColorTarget.Icons }
+                }
+                Hint("A colour you choose here is used whatever the theme. \"Theme\" goes back to the theme's own.")
             }
-            Hint("A colour you choose here is used whatever the theme. \"Theme\" goes back to the theme's own.")
         }
 
         // Cancel and Save, kept above the gesture bar.

@@ -240,6 +240,7 @@ object Browser {
     }
 
     fun applySettings() {
+        com.verisonder.sonderweb.data.AppTheme.relight()
         applyHardening()
         val s = runtime.settings
         s.contentBlocking

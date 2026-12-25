@@ -124,7 +124,7 @@ fun ThemeSpec.stripSpot(s: StripSpec): Alignment {
 }
 
 /** The palette on a strip: [StripColor.INK] turns text and background round. */
-private fun Palette.on(c: StripColor): Palette = when (c) {
+internal fun Palette.on(c: StripColor): Palette = when (c) {
     StripColor.INK -> copy(bar = text, field = text, text = bg, mute = bg, faint = bg)
     StripColor.BAR -> this
     StripColor.BG -> copy(bar = bg)

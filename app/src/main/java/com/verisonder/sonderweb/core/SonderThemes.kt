@@ -35,7 +35,15 @@ object SonderThemes {
         ),
         tabs = TabsSpec(TabsStyle.GRID, fromBottom = true, buttons = listOf(NEW_TAB, BarItem.HISTORY, BarItem.BOOKMARKS, BarItem.PRIVATE, TABS, MENU)),
         start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES), art = StartArt.WAVES, artColor = rgb(0x58A08A), sitesLow = true),
+        settings = SettingsSpec(SettingsStyle.TILES, columns = 2, low = true),
         behavior = BehaviorSpec(swipeUpTabs = true, holdToCopy = true),
+        other = OtherColors(
+            ThemeColors(
+                dark = false, bg = rgb(0xE9F1ED), bar = rgb(0xFAFDFB), field = rgb(0xDFEAE5), card = rgb(0xF3F8F5),
+                line = rgb(0xB9CBC4), text = rgb(0x12211D), mute = rgb(0x4C6159), accent = rgb(0xB24F16), onAccent = rgb(0xFFFFFF),
+            ),
+            artColor = rgb(0x8FC4B2),
+        ),
     )
 
     /** Thumbline with a see-through bar in two pieces. */
@@ -74,7 +82,15 @@ object SonderThemes {
         ),
         tabs = TabsSpec(TabsStyle.LIST),
         start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES, StartBlock.RECENT), clock = ClockStyle.WINDOW, art = StartArt.CHECKS, artColor = rgb(0xB9A5FB)),
+        settings = SettingsSpec(SettingsStyle.TILES, columns = 3),
         behavior = BehaviorSpec(holdToCopy = true, jumps = true),
+        other = OtherColors(
+            ThemeColors(
+                dark = true, bg = rgb(0x1D1633), bar = rgb(0xA92A60), field = rgb(0x30264F), card = rgb(0x30264F),
+                line = rgb(0xE6DCFF), text = rgb(0xF1EBFF), mute = rgb(0xF1EBFF), accent = rgb(0x7FE8BD), onAccent = rgb(0x1C1633),
+            ),
+            artColor = rgb(0x261D42),
+        ),
     )
 
     /** No bar: a dock on the side, the address in a small pill, tabs stacked like cards. */
@@ -100,7 +116,15 @@ object SonderThemes {
         ),
         tabs = TabsSpec(TabsStyle.STACK),
         start = StartSpec(listOf(StartBlock.CLOCK, StartBlock.DATE, StartBlock.SITES), clock = ClockStyle.STACKED, sites = SitesStyle.WORDS, art = StartArt.DISC, artColor = rgb(0xFFFFFF), sitesLow = true),
+        settings = SettingsSpec(SettingsStyle.WORDS, low = true),
         behavior = BehaviorSpec(swipeUpTabs = true, holdToCopy = true),
+        other = OtherColors(
+            ThemeColors(
+                dark = true, bg = rgb(0x0D1A29), bar = rgb(0x1C3047), field = rgb(0x1C3047), card = rgb(0x1C3047),
+                line = rgb(0x34506B), text = rgb(0xE4F0FB), mute = rgb(0x9BB2C8), accent = rgb(0xFF7D61), onAccent = rgb(0x2A0D05),
+            ),
+            artColor = rgb(0x16283B),
+        ),
     )
 
     val all = listOf(Thumbline, ThumblineGlass, Cartridge, Sidecar)

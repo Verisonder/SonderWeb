@@ -26,8 +26,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -120,8 +118,7 @@ private fun ExtensionCard(
         modifier
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(p.field)
+            .settingsCard(18.dp)
             .animateContentSize(spring(dampingRatio = 0.9f, stiffness = 600f)),
     ) {
         Row(
@@ -154,11 +151,7 @@ private fun ExtensionCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Switch(
-                meta.enabled,
-                { Extensions.setEnabled(ext, it) },
-                colors = SwitchDefaults.colors(checkedTrackColor = p.accent, checkedThumbColor = p.onAccent),
-            )
+            SettingsSwitch(meta.enabled) { Extensions.setEnabled(ext, it) }
         }
         if (expanded) {
             meta.description?.takeIf { it.isNotBlank() }?.let {
@@ -192,11 +185,7 @@ private fun ExtensionCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Run in private tabs", color = p.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                Switch(
-                    meta.allowedInPrivateBrowsing,
-                    { Extensions.setPrivate(ext, it) },
-                    colors = SwitchDefaults.colors(checkedTrackColor = p.accent, checkedThumbColor = p.onAccent),
-                )
+                SettingsSwitch(meta.allowedInPrivateBrowsing) { Extensions.setPrivate(ext, it) }
             }
             Spacer(Modifier.height(6.dp))
         }

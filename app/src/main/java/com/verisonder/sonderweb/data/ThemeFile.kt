@@ -8,6 +8,9 @@ import com.verisonder.sonderweb.core.Fill
 import com.verisonder.sonderweb.core.MenuItem
 import com.verisonder.sonderweb.core.MenuSpec
 import com.verisonder.sonderweb.core.MenuStyle
+import com.verisonder.sonderweb.core.OtherColors
+import com.verisonder.sonderweb.core.SettingsSpec
+import com.verisonder.sonderweb.core.SettingsStyle
 import com.verisonder.sonderweb.core.Shade
 import com.verisonder.sonderweb.core.SitesStyle
 import com.verisonder.sonderweb.core.StartArt
@@ -44,11 +47,7 @@ object ThemeFile {
         .put("credit", t.credit)
         .put("link", t.link)
         .put("about", t.about)
-        .put("colors", with(t.colors) {
-            JSONObject().put("dark", dark).put("bg", hex(bg)).put("bar", hex(bar)).put("field", hex(field))
-                .put("card", hex(card)).put("line", hex(line)).put("text", hex(text)).put("mute", hex(mute))
-                .put("accent", hex(accent)).put("on_accent", hex(onAccent))
-        })
+        .put("colors", colors(t.colors))
         .put("surface", with(t.surface) {
             JSONObject().put("corner", corner).put("border", border).put("shade", shade.name).put("fill", fill.name)
         })
@@ -75,9 +74,28 @@ object ThemeFile {
             JSONObject().put("blocks", names(blocks)).put("clock", clock.name).put("sites", sites.name).put("art", art.name)
                 .put("art_color", if (artColor == 0) "" else hex(artColor)).put("sites_low", sitesLow)
         })
+        .put("settings", with(t.settings) {
+            JSONObject().put("style", style.name).put("columns", columns).put("low", low)
+        })
         .put("behavior", with(t.behavior) {
             JSONObject().put("swipe_up_tabs", swipeUpTabs).put("hold_to_copy", holdToCopy).put("jumps", jumps)
         })
+        .also { o ->
+            t.other?.let { o.put("other", colors(it.colors).put("art_color", if (it.artColor == 0) "" else hex(it.artColor))) }
+        }
+
+    private fun colors(c: ThemeColors): JSONObject = with(c) {
+        JSONObject().put("dark", dark).put("bg", hex(bg)).put("bar", hex(bar)).put("field", hex(field))
+            .put("card", hex(card)).put("line", hex(line)).put("text", hex(text)).put("mute", hex(mute))
+            .put("accent", hex(accent)).put("on_accent", hex(onAccent))
+    }
+
+    private fun colors(c: JSONObject) = ThemeColors(
+        dark = c.optBoolean("dark"),
+        bg = color(c, "bg"), bar = color(c, "bar"), field = color(c, "field"), card = color(c, "card"),
+        line = color(c, "line"), text = color(c, "text"), mute = color(c, "mute"),
+        accent = color(c, "accent"), onAccent = color(c, "on_accent"),
+    )
 
     /** The theme in [text], or null when it isn't one (or needs a newer SonderWeb). */
     fun read(text: String): ThemeSpec? {
@@ -87,7 +105,6 @@ object ThemeFile {
 
     private fun parse(o: JSONObject): ThemeSpec? {
         if (o.optInt("sonderweb_theme", 0) !in 1..FORMAT) return null
-        val c = o.getJSONObject("colors")
         val surface = o.optJSONObject("surface") ?: JSONObject()
         val menu = o.optJSONObject("menu")
         val tabs = o.optJSONObject("tabs") ?: JSONObject()
@@ -100,12 +117,7 @@ object ThemeFile {
             credit = o.optString("credit"),
             link = o.optString("link"),
             about = o.optString("about"),
-            colors = ThemeColors(
-                dark = c.optBoolean("dark"),
-                bg = color(c, "bg"), bar = color(c, "bar"), field = color(c, "field"), card = color(c, "card"),
-                line = color(c, "line"), text = color(c, "text"), mute = color(c, "mute"),
-                accent = color(c, "accent"), onAccent = color(c, "on_accent"),
-            ),
+            colors = colors(o.getJSONObject("colors")),
             surface = SurfaceSpec(
                 corner = surface.optInt("corner", 20),
                 border = surface.optInt("border", 0),
@@ -136,9 +148,13 @@ object ThemeFile {
                 artColor = if (start.optString("art_color").isEmpty()) 0 else color(start, "art_color"),
                 sitesLow = start.optBoolean("sites_low"),
             ),
+            settings = (o.optJSONObject("settings") ?: JSONObject()).let {
+                SettingsSpec(pick(it.optString("style"), SettingsStyle.LIST), it.optInt("columns", 2), it.optBoolean("low"))
+            },
             behavior = (o.optJSONObject("behavior") ?: JSONObject()).let {
                 BehaviorSpec(it.optBoolean("swipe_up_tabs"), it.optBoolean("hold_to_copy"), it.optBoolean("jumps"))
             },
+            other = o.optJSONObject("other")?.let { OtherColors(colors(it), if (it.optString("art_color").isEmpty()) 0 else color(it, "art_color")) },
         ).safe()
     }
 

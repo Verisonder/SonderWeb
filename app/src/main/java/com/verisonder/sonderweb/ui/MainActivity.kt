@@ -596,6 +596,11 @@ class MainActivity : ComponentActivity(), Browser.Host {
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
+        // The phone went light or dark: a theme with both goes along, and so do pages.
+        if (com.verisonder.sonderweb.data.AppTheme.relight(this)) {
+            Browser.applySettings()
+            applySystemBars()
+        }
         checkPipEnded()
     }
 

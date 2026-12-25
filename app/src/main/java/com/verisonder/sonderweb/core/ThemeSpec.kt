@@ -24,8 +24,18 @@ data class ThemeSpec(
     val menu: MenuSpec = MenuSpec(),
     val tabs: TabsSpec = TabsSpec(),
     val start: StartSpec = StartSpec(),
+    val settings: SettingsSpec = SettingsSpec(),
     val behavior: BehaviorSpec = BehaviorSpec(),
+    /** Its colours the other way round: light for a dark theme, dark for a light one (see [shown]). */
+    val other: OtherColors? = null,
 ) {
+    /** The theme in its [dark] or light colours, if it has both; else as it is. */
+    fun shown(dark: Boolean): ThemeSpec {
+        val o = other
+        if (o == null || colors.dark == dark || o.colors.dark != dark) return this
+        return copy(colors = o.colors, start = start.copy(artColor = o.artColor), other = OtherColors(colors, start.artColor))
+    }
+
     /** The strip with the address: the bar that typing and Find in page open from. */
     val mainStrip: StripSpec get() = strips.first { s -> s.pieces.any { BarItem.ADDRESS in it } }
 
@@ -37,7 +47,7 @@ data class ThemeSpec(
 
 /** What can be taken from a theme on its own. A bar, menu, tab list and start page each bring their
  *  own shapes and icons. */
-enum class ThemePart { COLORS, FONT, BAR, MENU, TABS, START, BEHAVIOR, WIDGET }
+enum class ThemePart { COLORS, FONT, BAR, MENU, TABS, START, SETTINGS, BEHAVIOR, WIDGET }
 
 /** Long presses and swipes the theme is made for; false leaves yours as they are. */
 data class BehaviorSpec(
@@ -50,6 +60,9 @@ data class BehaviorSpec(
 ) {
     val any: Boolean get() = swipeUpTabs || holdToCopy || jumps
 }
+
+/** A second set of colours, with the colour of the start page's drawing ([StartSpec.artColor]). */
+data class OtherColors(val colors: ThemeColors, val artColor: Int = 0)
 
 /** Colours as 0xAARRGGBB. */
 data class ThemeColors(
@@ -146,6 +159,17 @@ data class StartSpec(
     val sitesLow: Boolean = false,
 )
 
+/** LIST: rows in cards, as the app has them. TILES: a square for each page. WORDS: their names, big. */
+enum class SettingsStyle { LIST, TILES, WORDS }
+
+data class SettingsSpec(
+    val style: SettingsStyle = SettingsStyle.LIST,
+    /** Tiles to a row; from three on they have short names. */
+    val columns: Int = 2,
+    /** Back and the search at the bottom, near the thumb. */
+    val low: Boolean = false,
+)
+
 /** The WCAG contrast of two colours, 1 (the same) to 21 (black on white). */
 fun contrast(a: Int, b: Int): Double {
     fun channel(c: Int): Double {
@@ -174,14 +198,13 @@ private fun solid(c: Int) = c or BLACK
 private fun plain(s: String, max: Int): String =
     s.filter { !it.isISOControl() && Character.getType(it) != Character.FORMAT.toInt() }.trim().take(max).trim()
 
-/** The theme with everything that could mislead, lock you out or break the screen put right. */
-fun ThemeSpec.safe(): ThemeSpec {
-    val c = colors
+private fun ThemeColors.safe(): ThemeColors {
+    val c = this
     val bar = solid(c.bar)
     val field = solid(c.field)
     val card = solid(c.card)
     val bg = solid(c.bg)
-    val fixedColors = c.copy(
+    return c.copy(
         bg = bg,
         bar = bar,
         field = field,
@@ -193,7 +216,10 @@ fun ThemeSpec.safe(): ThemeSpec {
         accent = solid(c.accent),
         onAccent = readable(solid(c.onAccent), listOf(solid(c.accent)), 4.5),
     )
+}
 
+/** The theme with everything that could mislead, lock you out or break the screen put right. */
+fun ThemeSpec.safe(): ThemeSpec {
     // One strip to an edge, each button once in a strip, the address and the menu once in all.
     var address = false
     var menuSeen = false
@@ -256,7 +282,9 @@ fun ThemeSpec.safe(): ThemeSpec {
         credit = plain(credit, 60),
         link = plain(link, 300).takeIf { it.startsWith("https://") && ' ' !in it }.orEmpty(),
         about = plain(about, 300),
-        colors = fixedColors,
+        colors = colors.safe(),
+        // Only if it really is the other way round.
+        other = other?.takeIf { it.colors.dark != colors.dark }?.let { it.copy(colors = it.colors.safe()) },
         surface = surface.copy(corner = surface.corner.coerceIn(0, 40), border = surface.border.coerceIn(0, 4)),
         strips = fixedStrips,
         menu = fixedMenu,
@@ -265,5 +293,6 @@ fun ThemeSpec.safe(): ThemeSpec {
             buttons = tabs.buttons.distinct().filter { it != BarItem.ADDRESS }.take(6),
         ),
         start = start.copy(blocks = start.blocks.distinct()),
+        settings = settings.copy(columns = settings.columns.coerceIn(2, 4)),
     )
 }

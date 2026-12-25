@@ -26,6 +26,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,11 +72,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +85,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -94,6 +99,9 @@ import com.verisonder.sonderweb.BuildConfig
 import com.verisonder.sonderweb.browser.Browser
 import com.verisonder.sonderweb.browser.Ublock
 import com.verisonder.sonderweb.core.SearchEngines
+import com.verisonder.sonderweb.core.SettingsStyle
+import com.verisonder.sonderweb.core.ThemePart
+import com.verisonder.sonderweb.data.AppTheme
 import com.verisonder.sonderweb.data.Place
 import com.verisonder.sonderweb.data.Weather
 import kotlinx.coroutines.delay
@@ -226,25 +234,37 @@ fun SettingsScreen(ui: UiState) {
 
     BackHandler(enabled = page != null) { page = page?.parent }
 
-    Column(Modifier.fillMaxSize().background(p.bg)) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButtonSmall(Icons.AutoMirrored.Outlined.ArrowBack, "Back", size = 48) {
-                if (page != null) page = page?.parent else close()
+    // Private tabs keep their own look, here too.
+    val look = if (Browser.current?.isPrivate == true) null else AppTheme.of(ThemePart.SETTINGS)
+    val low = look?.settings?.low == true
+    val back = { if (page != null) page = page?.parent else close() }
+
+    CompositionLocalProvider(LocalSettingsLook provides look) {
+    Box(Modifier.fillMaxSize().background(p.bg)) {
+    if (look != null) ThemeSettingsArt(look)
+    Column(Modifier.fillMaxSize()) {
+        if (look != null && !low) {
+            ThemeSettingsTop(look, page?.title ?: "Settings", onBack = back, onClose = close)
+        } else if (look == null) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButtonSmall(Icons.AutoMirrored.Outlined.ArrowBack, "Back", size = 48) {
+                    back()
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    page?.title ?: "Settings",
+                    color = p.text,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButtonSmall(Icons.Outlined.Close, "Close", size = 48, onClick = close)
             }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                page?.title ?: "Settings",
-                color = p.text,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            IconButtonSmall(Icons.Outlined.Close, "Close", size = 48, onClick = close)
         }
 
         AnimatedContent(
@@ -264,9 +284,10 @@ fun SettingsScreen(ui: UiState) {
                 .fillMaxSize()
                 .verticalScroll(if (shown == null) mainScroll else rememberScrollState())
                 // The list runs on under the gesture bar and ends just above it.
-                .navigationBarsPadding()
-                .padding(bottom = 28.dp),
+                .then(if (low) Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)) else Modifier.navigationBarsPadding())
+                .padding(bottom = if (look != null && low) look.settingsBarRoom() + 12.dp else 28.dp),
         ) {
+            if (look != null && low) ThemeSettingsTitle(look, shown?.title ?: "Settings", first = shown == null && query.isBlank())
             when (shown) {
                 null -> MainPage(ui, query, { query = it }, onOpen = { page = it }, onClear = { clearing = true })
                 Page.Privacy -> PrivacyPage { clearing = true }
@@ -284,6 +305,9 @@ fun SettingsScreen(ui: UiState) {
         }
         }
     }
+    if (look != null && low) ThemeSettingsBar(look, page?.title, query, { query = it }, onBack = back, onClose = close)
+    }
+    }
 
     if (clearing) ClearDataDialog { clearing = false }
 }
@@ -300,30 +324,35 @@ private fun MainPage(
 ) {
     val p = LocalPalette.current
     val ctx = LocalContext.current
-    Row(
-        Modifier
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .fillMaxWidth()
-            .height(52.dp)
-            .clip(RoundedCornerShape(26.dp))
-            .background(p.field)
-            .padding(horizontal = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Outlined.Search, null, tint = p.mute, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(14.dp))
-        Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text("Search settings", color = p.faint, fontSize = 16.sp)
-            BasicTextField(
-                query,
-                onQuery,
-                singleLine = true,
-                textStyle = TextStyle(fontFamily = Inter, color = p.text, fontSize = 16.sp),
-                cursorBrush = SolidColor(p.accent),
-                modifier = Modifier.fillMaxWidth(),
-            )
+    val look = LocalSettingsLook.current
+    if (look != null) {
+        if (!look.settings.low) ThemeSettingsSearch(look, query, onQuery)
+    } else {
+        Row(
+            Modifier
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(p.field)
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Search, null, tint = p.mute, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(14.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isEmpty()) Text("Search settings", color = p.faint, fontSize = 16.sp)
+                BasicTextField(
+                    query,
+                    onQuery,
+                    singleLine = true,
+                    textStyle = TextStyle(fontFamily = Inter, color = p.text, fontSize = 16.sp),
+                    cursorBrush = SolidColor(p.accent),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotEmpty()) IconButtonSmall(Icons.Outlined.Close, "Clear", size = 32) { onQuery("") }
         }
-        if (query.isNotEmpty()) IconButtonSmall(Icons.Outlined.Close, "Clear", size = 32) { onQuery("") }
     }
 
     if (query.isNotBlank()) {
@@ -345,88 +374,86 @@ private fun MainPage(
     // SonderWeb Sync: your Mozilla account at the top (sign in, or your picture, name and email).
     if (BuildConfig.FIREFOX_SYNC) AccountCard(ui) { onOpen(Page.Sync) }
 
-    GroupTitle("Features")
-    Group {
-        NavRow(Icons.Outlined.Security, "Privacy & security", null, first = true) { onOpen(Page.Privacy) }
-        NavRow(
-            Icons.Outlined.Extension,
-            "Extensions",
-            ublockStatus(),
-        ) { onOpen(Page.Shields) }
-        NavRow(Icons.Outlined.Dashboard, "Start page", null) { onOpen(Page.Start) }
-        // SonderCircle: its own small app (circle to search), installed from here.
-        val circleScope = androidx.compose.runtime.rememberCoroutineScope()
-        val circleBusy = com.verisonder.sonderweb.data.CircleApp.progress
-        val circleVersion = remember(circleBusy, ui.themeVersion) { com.verisonder.sonderweb.data.CircleApp.installedVersion(ctx) }
-        val circleOld = circleVersion != null && com.verisonder.sonderweb.data.AppUpdate.newer(BuildConfig.VERSION_NAME, circleVersion)
-        NavRow(
-            Icons.Outlined.Gesture,
-            "SonderCircle",
-            when {
-                circleBusy != null -> "Downloading… ${(circleBusy * 100).toInt()}%"
-                circleVersion == null -> "Circle anything on screen to search it. Tap to install"
-                circleOld -> "Tap to update to ${BuildConfig.VERSION_NAME}"
-                else -> "Circle to search · installed"
-            },
-            last = true,
-        ) {
-            if (circleVersion != null && !circleOld) {
-                runCatching { com.verisonder.sonderweb.data.CircleApp.open(ctx) }
-            } else if (circleBusy == null) {
-                circleScope.launch {
-                    runCatching { com.verisonder.sonderweb.data.CircleApp.install(ctx) }
-                        .onFailure { Browser.host?.toast(it.message ?: "Couldn't download SonderCircle") }
+    // SonderCircle: its own small app (circle to search), installed from here.
+    val circleScope = androidx.compose.runtime.rememberCoroutineScope()
+    val circleBusy = com.verisonder.sonderweb.data.CircleApp.progress
+    val circleVersion = remember(circleBusy, ui.themeVersion) { com.verisonder.sonderweb.data.CircleApp.installedVersion(ctx) }
+    val circleOld = circleVersion != null && com.verisonder.sonderweb.data.AppUpdate.newer(BuildConfig.VERSION_NAME, circleVersion)
+    val isDefault = (ctx as? MainActivity)?.defaultBrowser() == true
+    val widgets = remember { SearchWidget.placed(ctx).size }
+    val update = com.verisonder.sonderweb.data.AppUpdate.available
+
+    val groups = listOf(
+        "Features" to listOf(
+            SettingsEntry(Icons.Outlined.Security, "Privacy & security", "Privacy") { onOpen(Page.Privacy) },
+            SettingsEntry(Icons.Outlined.Extension, "Extensions", "Add-ons", ublockStatus()) { onOpen(Page.Shields) },
+            SettingsEntry(Icons.Outlined.Dashboard, "Start page", "Start") { onOpen(Page.Start) },
+            SettingsEntry(
+                Icons.Outlined.Gesture,
+                "SonderCircle",
+                "Circle",
+                when {
+                    circleBusy != null -> "Downloading… ${(circleBusy * 100).toInt()}%"
+                    circleVersion == null -> "Circle anything on screen to search it. Tap to install"
+                    circleOld -> "Tap to update to ${BuildConfig.VERSION_NAME}"
+                    else -> "Circle to search · installed"
+                },
+                now = circleBusy?.let { "${(it * 100).toInt()}%" },
+            ) {
+                if (circleVersion != null && !circleOld) {
+                    runCatching { com.verisonder.sonderweb.data.CircleApp.open(ctx) }
+                } else if (circleBusy == null) {
+                    circleScope.launch {
+                        runCatching { com.verisonder.sonderweb.data.CircleApp.install(ctx) }
+                            .onFailure { Browser.host?.toast(it.message ?: "Couldn't download SonderCircle") }
+                    }
                 }
+            },
+        ),
+        "General" to listOf(
+            SettingsEntry(Icons.Outlined.Search, "Search engine", "Search", Browser.prefs.engine().name) { onOpen(Page.Search) },
+            SettingsEntry(Icons.Outlined.Palette, "Appearance", "Look", lit = true) { onOpen(Page.Look) },
+            SettingsEntry(Icons.Outlined.Tab, "Tabs", "Tabs") { onOpen(Page.Tabs) },
+            SettingsEntry(
+                Icons.Outlined.ManageAccounts,
+                "Profiles",
+                "Profiles",
+                if (com.verisonder.sonderweb.data.Profiles.enabled) com.verisonder.sonderweb.data.Profiles.active.name else "Off",
+            ) { onOpen(Page.Profiles) },
+            SettingsEntry(
+                Icons.AutoMirrored.Outlined.OpenInNew,
+                "Default browser",
+                "Default",
+                if (isDefault) "Thank you for using SonderWeb" else "Open links from other apps here",
+            ) { Browser.host?.askDefaultBrowser() },
+            SettingsEntry(Icons.Outlined.DeleteSweep, "Clear browsing data", "Clear", onClick = onClear),
+        ),
+        "Widget" to listOf(
+            SettingsEntry(Icons.Outlined.Widgets, "Search widget", "Widget", if (widgets > 0) "On your home screen" else "Add it to your home screen") {
+                SearchWidget.openSettings(ctx)
+            },
+        ),
+        "About" to listOf(
+            SettingsEntry(
+                Icons.Outlined.Info,
+                "About SonderWeb",
+                "About",
+                update?.let { "Version ${it.version} is ready to install" } ?: ("Version " + BuildConfig.VERSION_NAME),
+                dot = update != null,
+            ) { onOpen(Page.About) },
+        ),
+    )
+    if (look != null && look.settings.style != SettingsStyle.LIST) {
+        if (BuildConfig.FIREFOX_SYNC) Spacer(Modifier.height(16.dp))
+        ThemeSettingsList(look, groups.flatMap { it.second })
+        return
+    }
+    groups.forEach { (title, entries) ->
+        GroupTitle(title)
+        Group {
+            entries.forEachIndexed { i, e ->
+                NavRow(e.icon, e.title, e.sub, first = i == 0, last = i == entries.lastIndex, dot = e.dot, onClick = e.onClick)
             }
-        }
-    }
-
-    GroupTitle("General")
-    Group {
-        NavRow(Icons.Outlined.Search, "Search engine", Browser.prefs.engine().name, first = true) { onOpen(Page.Search) }
-        NavRow(Icons.Outlined.Palette, "Appearance", null) { onOpen(Page.Look) }
-        NavRow(Icons.Outlined.Tab, "Tabs", null) { onOpen(Page.Tabs) }
-        NavRow(
-            Icons.Outlined.ManageAccounts,
-            "Profiles",
-            if (com.verisonder.sonderweb.data.Profiles.enabled) com.verisonder.sonderweb.data.Profiles.active.name else "Off",
-        ) { onOpen(Page.Profiles) }
-        val isDefault = (ctx as? MainActivity)?.defaultBrowser() == true
-        NavRow(
-            Icons.AutoMirrored.Outlined.OpenInNew,
-            "Default browser",
-            if (isDefault) "Thank you for using SonderWeb" else "Open links from other apps here",
-        ) {
-            Browser.host?.askDefaultBrowser()
-        }
-        NavRow(Icons.Outlined.DeleteSweep, "Clear browsing data", null, last = true, onClick = onClear)
-    }
-
-    GroupTitle("Widget")
-    Group {
-        val widgets = remember { SearchWidget.placed(ctx).size }
-        NavRow(
-            Icons.Outlined.Widgets,
-            "Search widget",
-            if (widgets > 0) "On your home screen" else "Add it to your home screen",
-            first = true,
-            last = true,
-        ) {
-            SearchWidget.openSettings(ctx)
-        }
-    }
-
-    GroupTitle("About")
-    Group {
-        NavRow(
-            Icons.Outlined.Info,
-            "About SonderWeb",
-            com.verisonder.sonderweb.data.AppUpdate.available?.let { "Version ${it.version} is ready to install" } ?: ("Version " + BuildConfig.VERSION_NAME),
-            first = true,
-            last = true,
-            dot = com.verisonder.sonderweb.data.AppUpdate.available != null,
-        ) {
-            onOpen(Page.About)
         }
     }
 }
@@ -1791,12 +1818,14 @@ internal fun GroupTitle(title: String) {
 /** A rounded card holding a few rows, separated by thin gaps like Brave's settings. */
 @Composable
 internal fun Group(content: @Composable ColumnScope.() -> Unit) {
+    val look = LocalSettingsLook.current
     Column(
         Modifier
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp)),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+            // (With a theme the card itself has a colour, so its rows close up.)
+            .then(if (look == null) Modifier.clip(RoundedCornerShape(18.dp)) else Modifier.settingsCard(18.dp)),
+        verticalArrangement = Arrangement.spacedBy(if (look == null) 2.dp else 0.dp),
         content = content,
     )
 }
@@ -1812,17 +1841,18 @@ private fun NavRow(
     onClick: () -> Unit,
 ) {
     val p = LocalPalette.current
+    val look = LocalSettingsLook.current
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(if (first) 18.dp else 4.dp, if (first) 18.dp else 4.dp, if (last) 18.dp else 4.dp, if (last) 18.dp else 4.dp))
+            .clip(if (look != null) RectangleShape else RoundedCornerShape(if (first) 18.dp else 4.dp, if (first) 18.dp else 4.dp, if (last) 18.dp else 4.dp, if (last) 18.dp else 4.dp))
             .background(p.field)
             .clickable(onClick = onClick)
             .heightIn(min = 68.dp)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = p.text, modifier = Modifier.size(24.dp))
+        Icon(settingsIcon(icon, look?.icons), null, tint = p.text, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(22.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = p.text, fontSize = 17.sp)
@@ -1841,6 +1871,7 @@ internal fun Hint(text: String) {
 @Composable
 internal fun Choice(label: String, on: Boolean, sub: String? = null, onClick: () -> Unit) {
     val p = LocalPalette.current
+    val dot = if ((LocalSettingsLook.current?.surface?.corner ?: 20) < 8) RectangleShape else CircleShape
     Row(
         Modifier
             .fillMaxWidth()
@@ -1857,11 +1888,11 @@ internal fun Choice(label: String, on: Boolean, sub: String? = null, onClick: ()
         Box(
             Modifier
                 .size(22.dp)
-                .clip(CircleShape)
+                .clip(dot)
                 .background(if (on) p.accent else p.line),
             contentAlignment = Alignment.Center,
         ) {
-            if (on) Box(Modifier.size(9.dp).clip(CircleShape).background(p.onAccent))
+            if (on) Box(Modifier.size(9.dp).clip(dot).background(p.onAccent))
         }
     }
 }
@@ -1886,7 +1917,7 @@ internal fun Toggle(title: String, sub: String?, on: Boolean, onChange: (Boolean
             }
         }
         Spacer(Modifier.width(12.dp))
-        Switch(on, onChange, colors = SwitchDefaults.colors(checkedTrackColor = p.accent, checkedThumbColor = p.onAccent))
+        SettingsSwitch(on, onChange)
     }
 }
 
@@ -1913,8 +1944,7 @@ private fun SettingsField(value: String, placeholder: String, onChange: (String)
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(p.field)
+            .settingsCard(16.dp)
             .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
         if (value.isEmpty()) Text(placeholder, color = p.faint, fontSize = 15.sp)

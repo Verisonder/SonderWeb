@@ -52,13 +52,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,11 +106,10 @@ private fun inUse(): String {
 }
 
 /** The parts [t] can give (null: the ones to give back to SonderWeb's own look). */
-private fun offered(t: ThemeSpec?, widgets: Boolean): List<ThemePart> = ThemePart.entries.filter { part ->
+private fun offered(t: ThemeSpec?): List<ThemePart> = ThemePart.entries.filter { part ->
     when {
         t == null -> part in AppTheme.parts
         part == ThemePart.BEHAVIOR -> t.behavior.any
-        part == ThemePart.WIDGET -> widgets
         else -> true
     }
 }
@@ -122,6 +121,7 @@ private fun nameOf(part: ThemePart): String = when (part) {
     ThemePart.MENU -> "Menu"
     ThemePart.TABS -> "Tab list"
     ThemePart.START -> "Start page"
+    ThemePart.SETTINGS -> "Settings"
     ThemePart.BEHAVIOR -> "Swipes and long presses"
     ThemePart.WIDGET -> "Search widget"
 }
@@ -134,7 +134,7 @@ private fun about(part: ThemePart, t: ThemeSpec?): String? = when (part) {
             "jump to bottom or top in the menu".takeIf { b.jumps },
         ).joinToString(", ").replaceFirstChar { it.uppercase() }
     }
-    ThemePart.WIDGET -> if (t == null) null else "Its colours, on your home screen"
+    ThemePart.WIDGET -> if (t == null) null else "On your home screen, now or when you add it"
     ThemePart.BAR -> if (t == null) null else "Where it sits, its buttons and the search box"
     else -> null
 }
@@ -144,10 +144,9 @@ private fun about(part: ThemePart, t: ThemeSpec?): String? = when (part) {
 @Composable
 private fun ThemeSheet(ui: UiState, theme: ThemeSpec?, onDone: () -> Unit) {
     val p = LocalPalette.current
-    val ctx = LocalContext.current
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    val list = remember { offered(theme, SearchWidget.placed(ctx).isNotEmpty()) }
+    val list = remember { offered(theme) }
     // Already on: ticked are the parts it has now.
     var ticked by remember {
         val has = AppTheme.parts.filterValues { it.id == theme?.id && it.author == theme.author }.keys
@@ -232,8 +231,7 @@ internal fun AppearancePage(ui: UiState, onThemes: () -> Unit, onMake: () -> Uni
         Modifier
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 18.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(p.field)
+            .settingsCard(18.dp)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -330,9 +328,9 @@ internal fun AppearancePage(ui: UiState, onThemes: () -> Unit, onMake: () -> Uni
 @Composable
 private fun BigCard(title: String, sub: String, onClick: () -> Unit, picture: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
     val p = LocalPalette.current
-    Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(p.field)) {
+    Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().settingsCard(24.dp)) {
         Column {
-            Box(Modifier.fillMaxWidth().height(186.dp).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(p.card), content = picture)
+            Box(Modifier.fillMaxWidth().height(186.dp).then(if (LocalSettingsLook.current == null) Modifier.clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)) else Modifier.clipToBounds()).background(p.card), content = picture)
             Row(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(title, color = p.text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
@@ -409,13 +407,12 @@ internal fun ThemeInTheWay(ui: UiState) {
         Modifier
             .padding(start = 16.dp, end = 16.dp, top = 8.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(p.field)
+            .settingsCard(18.dp)
             .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            inUse() + " is on. The parts it covers are used instead of the choices here.",
+            inUse() + " is on. The parts it covers are used instead of the choices here" + (if (AppTheme.themes.any { it.other != null }) ", but Theme still picks light or dark." else "."),
             color = p.text,
             fontSize = 14.sp,
             lineHeight = 19.sp,
@@ -453,7 +450,11 @@ private fun ThemePicture(
     font: ThemeSpec? = start,
 ) {
     val prefs = Browser.prefs
-    val palette = colors?.let { paletteOf(it) } ?: paletteFor(prefs.theme, prefs.pureBlack)
+    // In light or dark colours, like the browser itself.
+    val dark = AppTheme.dark
+    @Suppress("NAME_SHADOWING") val start = remember(start, dark) { start?.shown(dark) }
+    @Suppress("NAME_SHADOWING") val bar = remember(bar, dark) { bar?.shown(dark) }
+    val palette = colors?.let { paletteOf(it.shown(dark)) } ?: paletteFor(prefs.theme, prefs.pureBlack)
     BoxWithConstraints(modifier.aspectRatio(PHONE_W / PHONE_H)) {
         val scale = maxWidth.value / PHONE_W
         CompositionLocalProvider(

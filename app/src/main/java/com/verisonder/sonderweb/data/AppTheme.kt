@@ -1,5 +1,7 @@
 package com.verisonder.sonderweb.data
 
+import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,7 +25,15 @@ object AppTheme {
     var parts: Map<ThemePart, ThemeSpec> by mutableStateOf(emptyMap())
         private set
 
-    /** The same, each knowing the font that's really in use (not necessarily its own). */
+    /** Whether themes that have both are in their dark colours: Settings › Theme, or the phone. */
+    var dark by mutableStateOf(false)
+        private set
+
+    /** [Prefs.theme] as the widgets were last drawn for. */
+    private var drawnFor = -1
+
+    /** The same, each in its colours of the moment and knowing the font that's really in use (not
+     *  necessarily its own). */
     private var dressed: Map<ThemePart, ThemeSpec> by mutableStateOf(emptyMap())
 
     /** The theme [part] comes from; null = SonderWeb's own look. */
@@ -35,22 +45,55 @@ object AppTheme {
     /** The themes from last time, once the settings are there. */
     fun load() {
         parts = runCatching { read(Browser.prefs.look) }.getOrDefault(emptyMap())
+        drawnFor = Browser.prefs.theme
+        dark = isDark(Browser.app, drawnFor)
         dress()
     }
 
+    /** Light or dark, by [theme] (as in [Prefs.theme]) and the phone. */
+    fun isDark(context: Context, theme: Int): Boolean = when (theme) {
+        1 -> false
+        2, 3 -> true
+        else -> context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    }
+
+    /** Settings › Theme or the phone's dark mode may have changed ([context] knows the phone's):
+     *  themes and widgets follow. True if light turned dark or the other way round. */
+    fun relight(context: Context = Browser.app): Boolean {
+        val theme = Browser.prefs.theme
+        val now = isDark(context, theme)
+        val turned = now != dark
+        if (turned) {
+            dark = now
+            dress()
+        }
+        if (theme != drawnFor || turned) {
+            drawnFor = theme
+            runCatching { SearchWidget.placed(Browser.app).forEach { SearchWidget.update(Browser.app, it) } }
+        }
+        return turned
+    }
+
+    /** The theme for widgets that aren't set up yet (the browser itself may not be running). */
+    fun widget(context: Context): ThemeSpec? =
+        runCatching { read(Prefs(context).look)[ThemePart.WIDGET] }.getOrNull()
+
     /** Uses exactly [next] from now on. */
     fun use(next: Map<ThemePart, ThemeSpec>) {
+        val widget = parts[ThemePart.WIDGET]
         parts = next.mapValues { it.value.safe() }
         Browser.prefs.look = write(parts)
         dress()
         behave()
-        runCatching { WidgetLook.dress(Browser.app, SearchWidget.placed(Browser.app), parts[ThemePart.WIDGET]?.colors) }
+        // Only when it's another one: a widget you've since given its own look keeps that.
+        val now = parts[ThemePart.WIDGET]
+        if (now != widget) runCatching { WidgetLook.dress(Browser.app, SearchWidget.placed(Browser.app), now) }
     }
 
     /** Settings › Font changed: without a theme's font, that one is in use. */
     fun dress() {
         val font = parts[ThemePart.FONT]?.font ?: if (Browser.prefs.phoneFont) ThemeFont.PHONE else ThemeFont.INTER
-        dressed = parts.mapValues { it.value.copy(font = font) }
+        dressed = parts.mapValues { it.value.shown(dark).copy(font = font) }
     }
 
     /**

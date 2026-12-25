@@ -12,6 +12,10 @@ import android.view.View
 import android.widget.RemoteViews
 import android.widget.Toast
 import com.verisonder.sonderweb.R
+import com.verisonder.sonderweb.core.SonderThemes
+import com.verisonder.sonderweb.core.ThemeSpec
+import com.verisonder.sonderweb.data.AppTheme
+import com.verisonder.sonderweb.data.ThemeFile
 import org.json.JSONObject
 
 /** How one search widget looks (set on its settings screen). A colour of null follows the theme. */
@@ -32,6 +36,8 @@ data class WidgetLook(
     val apps: List<WidgetApp> = listOf(WidgetApp.button(WidgetApp.VOICE), WidgetApp.button(WidgetApp.IMAGE)),
     /** The apps' icon size in dp (an app can have its own). */
     val appSize: Int = WidgetApp.SIZE_DEFAULT,
+    /** The theme that draws it, instead of the colours and shadow above. */
+    val skin: ThemeSpec? = null,
 ) {
     companion object {
         const val DARK = 0
@@ -54,7 +60,7 @@ data class WidgetLook(
         }
 
         fun load(context: Context, id: Int): WidgetLook {
-            val raw = sp(context).getString("look_$id", null) ?: return WidgetLook()
+            val raw = sp(context).getString("look_$id", null) ?: return WidgetLook(skin = AppTheme.widget(context))
             return runCatching {
                 val j = JSONObject(raw)
                 fun color(k: String): Int? = if (j.has(k)) j.getLong(k).toInt() else null
@@ -77,6 +83,7 @@ data class WidgetLook(
                         withButtons(ordered, j.optBoolean("voice", true), j.optBoolean("image", true))
                     },
                     appSize = j.optInt("app_size", WidgetApp.SIZE_DEFAULT).coerceIn(WidgetApp.SIZE_MIN, WidgetApp.SIZE_MAX),
+                    skin = j.optJSONObject("skin")?.let { ThemeFile.read(it.toString()) }?.let { SonderThemes.latest(it) },
                 )
             }.getOrDefault(WidgetLook())
         }
@@ -97,34 +104,21 @@ data class WidgetLook(
             // Always written (an empty list too: both buttons hidden, no apps).
             j.put("apps", org.json.JSONArray(look.apps.map { it.toJson() }))
             if (look.appSize != WidgetApp.SIZE_DEFAULT) j.put("app_size", look.appSize)
-            // Your own choice from here on: what it was before a theme no longer comes back.
-            sp(context).edit().putString("look_$id", j.toString()).remove("before_$id").apply()
+            look.skin?.let { j.put("skin", ThemeFile.json(it)) }
+            sp(context).edit().putString("look_$id", j.toString()).apply()
         }
 
-        /**
-         * The widgets in a theme's colours ([c]), or back as they were before (null). Only colours
-         * change: the apps, buttons and sizes stay.
-         */
-        fun dress(context: Context, ids: IntArray, c: com.verisonder.sonderweb.core.ThemeColors?) {
+        /** The widgets as [skin] draws them, or as they were (null). Your apps, buttons and sizes stay. */
+        fun dress(context: Context, ids: IntArray, skin: ThemeSpec?) {
             for (id in ids) {
-                val before = sp(context).getString("before_$id", null)
-                if (c != null) {
-                    val mine = before ?: sp(context).getString("look_$id", null).orEmpty()
-                    save(context, id, load(context, id).copy(bg = c.bar, text = c.text, tint = c.text))
-                    sp(context).edit().putString("before_$id", mine).apply()
-                } else if (before != null) {
-                    val e = sp(context).edit().remove("before_$id")
-                    if (before.isEmpty()) e.remove("look_$id") else e.putString("look_$id", before)
-                    e.apply()
-                } else {
-                    continue
-                }
+                // (Never set up: it has the theme's look by itself.)
+                if (sp(context).contains("look_$id")) save(context, id, load(context, id).copy(skin = skin))
                 SearchWidget.update(context, id)
             }
         }
 
         fun forget(context: Context, id: Int) {
-            sp(context).edit().remove("look_$id").remove("before_$id").apply()
+            sp(context).edit().remove("look_$id").apply()
         }
     }
 }
@@ -156,6 +150,10 @@ class SearchWidget : AppWidgetProvider() {
          */
         fun currentLook(context: Context): Pair<WidgetLook, IntArray> {
             val look = placed(context).lastOrNull()?.let { WidgetLook.load(context, it) } ?: WidgetLook()
+            look.skin?.let { theme ->
+                val skin = WidgetSkin(theme, context)
+                return look.copy(mono = true) to intArrayOf(skin.back, skin.ink, skin.ink, skin.ink)
+            }
             val base = when (look.theme) {
                 WidgetLook.FOLLOW -> FOLLOW_RES.map { context.getColor(it) }.toIntArray()
                 WidgetLook.ADAPTIVE -> ADAPTIVE_RES.map { context.getColor(it) }.toIntArray()
@@ -201,7 +199,9 @@ class SearchWidget : AppWidgetProvider() {
 
         /** The widget drawn with [look]. [clickable] is false for the preview on the settings screen. */
         fun views(context: Context, look: WidgetLook, clickable: Boolean = true, id: Int = 0): RemoteViews {
-            val v = RemoteViews(context.packageName, R.layout.widget_search)
+            // With a theme's skin all but the icons is done here already.
+            val skin = look.skin?.let { WidgetSkin(it, context) }
+            val v = skin?.views(context, look) ?: RemoteViews(context.packageName, R.layout.widget_search)
 
             // A theme colour: a fixed one, or (Follow phone, Material adaptive) a resource the home
             // screen looks up itself, so it follows dark mode and the wallpaper without asking us.
@@ -216,41 +216,43 @@ class SearchWidget : AppWidgetProvider() {
                 }
             }
 
-            // Background: the colour (opaque) on the pill, and its transparency as the pill's own.
-            val bg = look.bg
-            paint(R.id.widget_bg, "setColorFilter", BG, bg?.let { it or 0xFF000000.toInt() })
-            v.setInt(R.id.widget_bg, "setImageAlpha", bg?.let { it ushr 24 } ?: 255)
-            v.setViewVisibility(R.id.widget_shadow, if (look.shadow) View.VISIBLE else View.GONE)
-            // The pill fills the widget's width; with the shadow it leaves room for it.
-            if (Build.VERSION.SDK_INT >= 31) {
-                for (id in intArrayOf(R.id.widget_bg, R.id.widget_pill)) {
-                    v.setViewLayoutMargin(id, RemoteViews.MARGIN_START, if (look.shadow) 3f else 0f, TypedValue.COMPLEX_UNIT_DIP)
-                    v.setViewLayoutMargin(id, RemoteViews.MARGIN_END, if (look.shadow) 3f else 0f, TypedValue.COMPLEX_UNIT_DIP)
-                    v.setViewLayoutMargin(id, RemoteViews.MARGIN_TOP, if (look.shadow) 1f else 3f, TypedValue.COMPLEX_UNIT_DIP)
-                    v.setViewLayoutMargin(id, RemoteViews.MARGIN_BOTTOM, if (look.shadow) 5f else 3f, TypedValue.COMPLEX_UNIT_DIP)
+            if (skin == null) {
+                // Background: the colour (opaque) on the pill, and its transparency as the pill's own.
+                val bg = look.bg
+                paint(R.id.widget_bg, "setColorFilter", BG, bg?.let { it or 0xFF000000.toInt() })
+                v.setInt(R.id.widget_bg, "setImageAlpha", bg?.let { it ushr 24 } ?: 255)
+                v.setViewVisibility(R.id.widget_shadow, if (look.shadow) View.VISIBLE else View.GONE)
+                // The pill fills the widget's width; with the shadow it leaves room for it.
+                if (Build.VERSION.SDK_INT >= 31) {
+                    for (id in intArrayOf(R.id.widget_bg, R.id.widget_pill)) {
+                        v.setViewLayoutMargin(id, RemoteViews.MARGIN_START, if (look.shadow) 3f else 0f, TypedValue.COMPLEX_UNIT_DIP)
+                        v.setViewLayoutMargin(id, RemoteViews.MARGIN_END, if (look.shadow) 3f else 0f, TypedValue.COMPLEX_UNIT_DIP)
+                        v.setViewLayoutMargin(id, RemoteViews.MARGIN_TOP, if (look.shadow) 1f else 3f, TypedValue.COMPLEX_UNIT_DIP)
+                        v.setViewLayoutMargin(id, RemoteViews.MARGIN_BOTTOM, if (look.shadow) 5f else 3f, TypedValue.COMPLEX_UNIT_DIP)
+                    }
                 }
-            }
 
-            // The logo: one colour with its highlights cut out, the blue sphere, or just the three arcs.
-            v.setViewVisibility(R.id.widget_logo, if (look.logo) View.VISIBLE else View.GONE)
-            if (look.arcs) {
-                v.setImageViewResource(R.id.widget_logo_disc, R.drawable.widget_logo_arcs)
-                paint(R.id.widget_logo_disc, "setColorFilter", if (look.mono) ICON else ACCENT, look.tint)
-                v.setViewVisibility(R.id.widget_logo_marks, View.GONE)
-            } else if (look.mono || look.tint != null) {
-                v.setImageViewResource(R.id.widget_logo_disc, R.drawable.widget_logo_disc)
-                paint(R.id.widget_logo_disc, "setColorFilter", ICON, look.tint)
-                v.setViewVisibility(R.id.widget_logo_marks, View.VISIBLE)
-                paint(R.id.widget_logo_marks, "setColorFilter", BG, bg?.let { it or 0xFF000000.toInt() })
-            } else {
-                v.setImageViewResource(R.id.widget_logo_disc, R.drawable.widget_logo_color)
-                // A see-through filter: the sphere's own colours show.
-                v.setInt(R.id.widget_logo_disc, "setColorFilter", 0)
-                v.setViewVisibility(R.id.widget_logo_marks, View.GONE)
-            }
+                // The logo: one colour with its highlights cut out, the blue sphere, or just the three arcs.
+                v.setViewVisibility(R.id.widget_logo, if (look.logo) View.VISIBLE else View.GONE)
+                if (look.arcs) {
+                    v.setImageViewResource(R.id.widget_logo_disc, R.drawable.widget_logo_arcs)
+                    paint(R.id.widget_logo_disc, "setColorFilter", if (look.mono) ICON else ACCENT, look.tint)
+                    v.setViewVisibility(R.id.widget_logo_marks, View.GONE)
+                } else if (look.mono || look.tint != null) {
+                    v.setImageViewResource(R.id.widget_logo_disc, R.drawable.widget_logo_disc)
+                    paint(R.id.widget_logo_disc, "setColorFilter", ICON, look.tint)
+                    v.setViewVisibility(R.id.widget_logo_marks, View.VISIBLE)
+                    paint(R.id.widget_logo_marks, "setColorFilter", BG, bg?.let { it or 0xFF000000.toInt() })
+                } else {
+                    v.setImageViewResource(R.id.widget_logo_disc, R.drawable.widget_logo_color)
+                    // A see-through filter: the sphere's own colours show.
+                    v.setInt(R.id.widget_logo_disc, "setColorFilter", 0)
+                    v.setViewVisibility(R.id.widget_logo_marks, View.GONE)
+                }
 
-            v.setViewVisibility(R.id.widget_label, if (look.label) View.VISIBLE else View.GONE)
-            paint(R.id.widget_label, "setTextColor", TEXT, look.text)
+                v.setViewVisibility(R.id.widget_label, if (look.label) View.VISIBLE else View.GONE)
+                paint(R.id.widget_label, "setTextColor", TEXT, look.text)
+            }
 
             val iconRole = if (look.mono) ICON else ACCENT
             fun dp(value: Float): Int = Math.round(value * context.resources.displayMetrics.density)
@@ -271,14 +273,16 @@ class SearchWidget : AppWidgetProvider() {
                     v.removeAllViews(view)
                     if (app != null && app.isButton) {
                         val voice = app.pkg == WidgetApp.VOICE
-                        val button = RemoteViews(context.packageName, R.layout.widget_app_frame)
-                        button.setImageViewResource(R.id.widget_app_frame, if (voice) R.drawable.widget_mic else R.drawable.widget_image_search)
-                        paint(R.id.widget_app_frame, "setColorFilter", iconRole, look.tint, button)
+                        val button = skin?.button(context, voice, first = list.firstOrNull { it.isButton } == app, left = app.left)
+                            ?: RemoteViews(context.packageName, R.layout.widget_app_frame).also {
+                                it.setImageViewResource(R.id.widget_app_frame, if (voice) R.drawable.widget_mic else R.drawable.widget_image_search)
+                                paint(R.id.widget_app_frame, "setColorFilter", iconRole, look.tint, it)
+                            }
                         v.addView(view, button)
                         v.setInt(view, "setFlipInterval", 100_000)
                         v.setViewVisibility(view, View.VISIBLE)
                         v.setContentDescription(view, context.getString(if (voice) R.string.widget_voice else R.string.widget_image))
-                        if (Build.VERSION.SDK_INT >= 31) {
+                        if (skin == null && Build.VERSION.SDK_INT >= 31) {
                             v.setViewLayoutWidth(view, 50f, TypedValue.COMPLEX_UNIT_DIP)
                             v.setViewLayoutHeight(view, 26f, TypedValue.COMPLEX_UNIT_DIP)
                             // The home screen reuses the view: an app that was here had other room around it.
@@ -304,15 +308,15 @@ class SearchWidget : AppWidgetProvider() {
                     val every = if (all.size > 1 && perSteps > 0 && order.size > perSteps) (order.size + perSteps - 1) / perSteps else 1
                     if (every > 1) order = order.filterIndexed { n, _ -> n % every == 0 }
                     order.forEach { n ->
-                        val frame = RemoteViews(context.packageName, R.layout.widget_app_frame)
-                        frame.setImageViewBitmap(R.id.widget_app_frame, all[n])
+                        val frame = skin?.app(context, all[n], app.size ?: look.appSize)
+                            ?: RemoteViews(context.packageName, R.layout.widget_app_frame).also { it.setImageViewBitmap(R.id.widget_app_frame, all[n]) }
                         v.addView(view, frame)
                     }
                     val stepMs = if (app.seq != null) app.interval else app.interval * step
                     v.setInt(view, "setFlipInterval", (stepMs * every).coerceAtLeast(40))
                     v.setViewVisibility(view, View.VISIBLE)
                     v.setContentDescription(view, WidgetIcons.label(context, app))
-                    if (Build.VERSION.SDK_INT >= 31) {
+                    if (skin == null && Build.VERSION.SDK_INT >= 31) {
                         val size = (app.size ?: look.appSize).toFloat()
                         // Easy to hit: the touch area is as tall as the pill, and the first app after
                         // "Search" reaches further towards it (unless there are many). The icon itself
