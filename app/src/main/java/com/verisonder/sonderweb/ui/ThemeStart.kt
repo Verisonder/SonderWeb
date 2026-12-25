@@ -296,7 +296,8 @@ private fun Clock(time: String, date: String?, look: ThemeSpec) {
         ClockStyle.LINE -> Text(time, color = p.text, fontSize = 64.sp, lineHeight = 68.sp, fontFamily = digits, fontWeight = FontWeight.Bold, letterSpacing = (-2).sp, maxLines = 1)
         // Hours over minutes, close together: one text, as a line height only counts between lines.
         ClockStyle.STACKED -> Text(
-            time.replace(':', '\n'),
+            // Always two digits over two: one alone on top looks unfinished.
+            time.padStart(5, '0').replace(':', '\n'),
             color = p.accent,
             fontSize = 118.sp,
             lineHeight = 96.sp,
