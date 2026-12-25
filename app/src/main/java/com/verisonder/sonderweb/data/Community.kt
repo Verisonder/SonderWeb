@@ -515,9 +515,16 @@ object Community {
 
     private fun sha1(b: ByteArray) = MessageDigest.getInstance("SHA-1").digest(b).joinToString("") { "%02x".format(it) }
 
-    /** One of ours with nothing changed but its name isn't something to share. */
-    fun isOurs(t: ThemeSpec): Boolean {
-        fun bare(x: ThemeSpec) = x.safe().copy(id = "", name = "", author = "", credit = "", link = "", about = "")
-        return (SonderThemes.all + SonderThemes.Plain).any { bare(it) == bare(t) }
+    /** All that can be seen of [x]: the same for the same look, whatever it's called. (Shared, a
+     *  font of your own becomes Inter.) */
+    private fun bare(x: ThemeSpec): ThemeSpec {
+        val t = x.safe().copy(id = "", name = "", author = "", credit = "", link = "", about = "")
+        return if (t.font == ThemeFont.OWN) t.copy(font = ThemeFont.INTER, fontFile = "") else t.copy(fontFile = "")
     }
+
+    /** One of ours with nothing changed but its name isn't a new theme. */
+    fun isOurs(t: ThemeSpec): Boolean = bare(t).let { b -> (SonderThemes.all + SonderThemes.Plain).any { bare(it) == b } }
+
+    /** Nor is one that's shared already. */
+    fun isHere(t: ThemeSpec): Boolean = bare(t).let { b -> themes.any { bare(it.theme) == b } }
 }

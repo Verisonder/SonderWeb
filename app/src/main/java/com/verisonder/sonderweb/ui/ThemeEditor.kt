@@ -103,6 +103,7 @@ import com.verisonder.sonderweb.core.styled
 import com.verisonder.sonderweb.core.with
 import com.verisonder.sonderweb.core.withArt
 import com.verisonder.sonderweb.data.AppTheme
+import com.verisonder.sonderweb.data.Community
 import com.verisonder.sonderweb.data.MyThemes
 import com.verisonder.sonderweb.data.ThemeFile
 import com.verisonder.sonderweb.data.ThemeFiles
@@ -234,8 +235,17 @@ private fun leave(ui: UiState) {
     ui.draft = null
 }
 
+/** Still what it started from, under another name: not a theme of your own yet. Says so. */
+private fun untouched(draft: ThemeDraft): Boolean {
+    // (A font of your own is a change, for you: only sharing leaves it out.)
+    if (draft.spec.font == ThemeFont.OWN || !Community.isOurs(draft.spec)) return false
+    Browser.host?.toast("Change something in it first")
+    return true
+}
+
 /** Saves the theme and turns it on (or, if parts of it are on, those as they are now). */
 private fun save(ui: UiState, draft: ThemeDraft, name: String) {
+    if (untouched(draft)) return
     val saved = MyThemes.save(draft.spec.copy(name = name, author = ""))
     val used = AppTheme.parts.filterValues { it.id == saved.id }.keys
     val next = if (used.isEmpty()) offered(saved).associateWith { saved } else AppTheme.parts + used.associateWith { saved }
@@ -301,7 +311,7 @@ private fun ThemeEditor(ui: UiState, draft: ThemeDraft) = OwnLook(ui) {
             Spacer(Modifier.width(6.dp))
             Box(
                 Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(p.accent).clickable {
-                    if (draft.check?.invoke() == false) return@clickable
+                    if (draft.check?.invoke() == false || untouched(draft)) return@clickable
                     if (draft.spec.name.isBlank()) {
                         savingAfter = true
                         naming = true
@@ -462,7 +472,7 @@ private fun ThemeEditor(ui: UiState, draft: ThemeDraft) = OwnLook(ui) {
             confirmButton = {
                 TextButton({
                     leaving = false
-                    if (draft.check?.invoke() == false) return@TextButton
+                    if (draft.check?.invoke() == false || untouched(draft)) return@TextButton
                     if (draft.spec.name.isBlank()) {
                         savingAfter = true
                         naming = true
@@ -709,12 +719,12 @@ private fun StartSheet(ui: UiState, onDismiss: () -> Unit, onPick: (ThemeSpec) -
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = p.bg, contentColor = p.text, dragHandle = null) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 20.dp)) {
             Text("Start from", color = p.text, fontSize = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp, bottom = 16.dp))
-            (listOf(SonderThemes.Plain) + SonderThemes.all + MyThemes.list).chunked(3).forEach { line ->
+            SonderThemes.starts.chunked(2).forEach { line ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     line.forEach { t ->
                         ThemeCard(ui, t, Modifier.weight(1f)) { scope.launch { state.hide() }.invokeOnCompletion { onPick(t) } }
                     }
-                    repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(2 - line.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -786,8 +796,12 @@ internal fun MyThemesPage(ui: UiState, onTheme: (Listed) -> Unit, onOptions: () 
                         ThemeCard(ui, t, Modifier.fillMaxWidth()) { onTheme(Listed(t)) }
                         Row(Modifier.padding(top = 2.dp)) {
                             Small("Edit", p.accentInk) { ui.draft = ThemeDraft(t, t.name, isNew = false) }
-                            if (com.verisonder.sonderweb.data.Community.open) Small("Share", p.accentInk) {
-                                if (com.verisonder.sonderweb.data.Community.isOurs(t)) Browser.host?.toast("Change something in it first") else sharing = t
+                            if (Community.open) Small("Share", p.accentInk) {
+                                when {
+                                    Community.isOurs(t) -> Browser.host?.toast("Change something in it first")
+                                    Community.isHere(t) -> Browser.host?.toast("This one is in Community themes already")
+                                    else -> sharing = t
+                                }
                             }
                             Small("Delete", p.mute) { deleting = t }
                         }

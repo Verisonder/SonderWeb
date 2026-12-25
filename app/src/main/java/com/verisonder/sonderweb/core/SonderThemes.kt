@@ -186,6 +186,9 @@ object SonderThemes {
         ),
     )
 
+    /** What a new theme can start from: a few that show what's possible, not all of them. */
+    val starts = listOf(Plain, Thumbline, Sidecar, Cartridge)
+
     val all = listOf(Thumbline, ThumblineGlass, Cartridge, Sidecar, Null)
 
     /** [t] as this version of the app has it, if it's one of ours: updates change our themes too. */
