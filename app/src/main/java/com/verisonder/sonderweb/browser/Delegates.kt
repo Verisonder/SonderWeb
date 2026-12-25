@@ -63,8 +63,11 @@ object Delegates {
             if (url != null && url != "about:blank" && url != tab.url && tab.url.isNotEmpty()) BackPeek.leaving(tab, tab.url)
             if (url == null || url == "about:blank") {
                 if (!tab.loading || tab.startedPage) tab.url = tab.pendingUrl ?: ""
+                tab.pageUrl = ""
             } else {
                 tab.url = url
+                tab.pageUrl = url
+                tab.opening = false
             }
             tab.blockedBadge = ""
             Browser.saveSoon()
@@ -132,6 +135,7 @@ object Delegates {
         override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
             val t = Browser.newTab(uri, isPrivate = tab.isPrivate, select = true, opener = tab, open = false)
             t.url = uri
+            t.opening = true
             return GeckoResult.fromValue(t.session)
         }
 
@@ -253,9 +257,11 @@ object Delegates {
                 // An extension: add it instead of downloading the file.
                 runCatching { response.body?.close() }
                 Extensions.installFrom(response.uri)
+                Browser.main.post { Browser.wasDownload(tab) }
                 return
             }
             Downloads.save(response, tab.isPrivate)
+            Browser.main.post { Browser.wasDownload(tab) }
         }
 
         override fun onContextMenu(

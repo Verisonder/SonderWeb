@@ -275,6 +275,7 @@ object Browser {
     ): Tab {
         val tab = Tab(nextId++, isPrivate, if (isPrivate) "" else profile)
         tab.openerId = opener?.id
+        tab.opening = !url.isNullOrBlank()
         Delegates.attach(tab)
         val at = opener?.let { tabs.indexOf(it) }?.takeIf { it >= 0 }?.plus(1) ?: tabs.size
         tabs.add(at, tab)
@@ -422,6 +423,29 @@ object Browser {
         }
         if (tab.session.isOpen) tab.session.close()
         if (tabs.isEmpty()) newTab(null, isPrivate = false)
+        saveSoon()
+    }
+
+    /**
+     * The address turned out to be a file, which is being downloaded: there's no page to show. A tab
+     * opened just for it closes; any other goes back to what's in it. Left on the file's address it
+     * would download it again with each refresh, and each time the app opens.
+     */
+    fun wasDownload(tab: Tab) {
+        if (tab !in tabs || tab.url == tab.pageUrl) return
+        // (Nothing here is stuck: see [Unstick].)
+        tab.watchToken++
+        tab.watchStage = 0
+        tab.watchRefresh = false
+        if (tab.opening) {
+            if (tab.fromApp) leaveToApp(tab) else close(tab)
+            return
+        }
+        tab.url = tab.pageUrl
+        if (tab.pageUrl.isEmpty()) tab.title = ""
+        tab.loading = false
+        tab.covered = false
+        tab.progress = 100
         saveSoon()
     }
 
@@ -715,6 +739,7 @@ object Browser {
     /** Home: the start page in this tab (back returns to the page you were on). */
     fun home(tab: Tab) {
         if (tab.isBlank) return
+        tab.opening = false
         tab.url = ""
         tab.title = ""
         tab.loading = false

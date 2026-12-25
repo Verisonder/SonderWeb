@@ -24,6 +24,13 @@ class Tab(val id: Long, val isPrivate: Boolean, val profile: String = "") {
 
     var url by mutableStateOf("")
 
+    /** The page that's really in it ("" = none, or the start page): [url] is already the next one
+     *  while that loads, and a file being downloaded never becomes a page. */
+    var pageUrl = ""
+
+    /** Opened for an address, and nothing has been shown in it yet. */
+    var opening = false
+
     /** The tab's back/forward pages and where it was, from the engine: brought back by Undo. */
     var state: GeckoSession.SessionState? = null
     var title by mutableStateOf("")
