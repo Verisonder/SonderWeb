@@ -82,7 +82,8 @@ import com.verisonder.sonderweb.core.ThemeSpec
 /** The theme Settings is drawn by; null = SonderWeb's own look. */
 internal val LocalSettingsLook = staticCompositionLocalOf<ThemeSpec?> { null }
 
-/** One line of the first page of Settings. [now]: something going on that takes its name's place. */
+/** One line of the first page of Settings. [now]: something going on that takes its name's place.
+ *  [about]: what's in it, for layouts that say so when there's no [sub]. */
 internal class SettingsEntry(
     val icon: ImageVector,
     val title: String,
@@ -91,6 +92,7 @@ internal class SettingsEntry(
     val dot: Boolean = false,
     val lit: Boolean = false,
     val now: String? = null,
+    val about: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -315,8 +317,8 @@ internal fun BoxScope.ThemeSettingsBar(look: ThemeSpec, title: String?, query: S
 
 /** The first page's entries as the theme lays them out. */
 @Composable
-internal fun ThemeSettingsList(look: ThemeSpec, entries: List<SettingsEntry>) {
-    if (look.settings.style == SettingsStyle.WORDS) Words(look, entries) else Tiles(look, entries)
+internal fun ThemeSettingsList(look: ThemeSpec, groups: List<List<SettingsEntry>>) {
+    if (look.settings.style == SettingsStyle.WORDS) Words(look, groups) else Tiles(look, groups.flatten())
 }
 
 @Composable
@@ -372,31 +374,55 @@ private fun Tiles(look: ThemeSpec, entries: List<SettingsEntry>) {
     }
 }
 
+/** Each page's name in big letters, with its icon on a round surface and what's in it underneath. */
 @Composable
-private fun Words(look: ThemeSpec, entries: List<SettingsEntry>) {
+private fun Words(look: ThemeSpec, groups: List<List<SettingsEntry>>) {
     val p = LocalPalette.current
-    Column(Modifier.padding(horizontal = 16.dp)) {
-        entries.forEach { e ->
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(look.surface.corner.coerceAtMost(16).dp))
-                    .clickable(onClick = e.onClick)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    e.now ?: e.title,
-                    color = if (e.lit) p.accentInk else p.text,
-                    // (Dot letters are all equally wide: a little smaller, the longest name still fits.)
-                    fontSize = if (look.font == ThemeFont.DOTS) 28.sp else 31.sp,
-                    lineHeight = 38.sp,
-                    letterSpacing = if (look.font == ThemeFont.DOTS) 0.sp else (-0.5).sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (e.dot) UpdateDot(Modifier.padding(start = 10.dp))
+    val dots = look.font == ThemeFont.DOTS
+    Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        groups.forEach { entries ->
+            Column {
+                entries.forEach { e ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(look.surface.corner.coerceAtMost(24).dp))
+                            .clickable(onClick = e.onClick)
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(46.dp)
+                                .surface(
+                                    look.surface.copy(fill = Fill.SOLID, shade = Shade.NONE),
+                                    look.surface.corner.coerceAtMost(23).dp,
+                                    if (e.lit) p.accent else p.field,
+                                    if (e.lit) p.accent else p.line,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(settingsIcon(e.icon, look.icons), null, tint = if (e.lit) p.onAccent else p.text, modifier = Modifier.size(23.dp))
+                        }
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                e.title,
+                                color = p.text,
+                                fontSize = if (dots) 22.sp else 23.sp,
+                                lineHeight = 27.sp,
+                                letterSpacing = if (dots) 0.sp else (-0.3).sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            (e.sub ?: e.about)?.let {
+                                Text(it, color = p.mute, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        if (e.dot) UpdateDot(Modifier.padding(start = 10.dp))
+                    }
+                }
             }
         }
     }

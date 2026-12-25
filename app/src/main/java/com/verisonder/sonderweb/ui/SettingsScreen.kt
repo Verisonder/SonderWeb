@@ -385,9 +385,9 @@ private fun MainPage(
 
     val groups = listOf(
         "Features" to listOf(
-            SettingsEntry(Icons.Outlined.Security, "Privacy & security", "Privacy") { onOpen(Page.Privacy) },
+            SettingsEntry(Icons.Outlined.Security, "Privacy & security", "Privacy", about = "Trackers, cookies, private tabs") { onOpen(Page.Privacy) },
             SettingsEntry(Icons.Outlined.Extension, "Extensions", "Add-ons", ublockStatus()) { onOpen(Page.Shields) },
-            SettingsEntry(Icons.Outlined.Dashboard, "Start page", "Start") { onOpen(Page.Start) },
+            SettingsEntry(Icons.Outlined.Dashboard, "Start page", "Start", about = "Clock, shortcuts, weather") { onOpen(Page.Start) },
             SettingsEntry(
                 Icons.Outlined.Gesture,
                 "SonderCircle",
@@ -412,8 +412,8 @@ private fun MainPage(
         ),
         "General" to listOf(
             SettingsEntry(Icons.Outlined.Search, "Search engine", "Search", Browser.prefs.engine().name) { onOpen(Page.Search) },
-            SettingsEntry(Icons.Outlined.Palette, "Appearance", "Look", lit = true) { onOpen(Page.Look) },
-            SettingsEntry(Icons.Outlined.Tab, "Tabs", "Tabs") { onOpen(Page.Tabs) },
+            SettingsEntry(Icons.Outlined.Palette, "Appearance", "Look", lit = true, about = "Themes, colours, app icon") { onOpen(Page.Look) },
+            SettingsEntry(Icons.Outlined.Tab, "Tabs", "Tabs", about = "Tab list, swipes, videos") { onOpen(Page.Tabs) },
             SettingsEntry(
                 Icons.Outlined.ManageAccounts,
                 "Profiles",
@@ -426,7 +426,7 @@ private fun MainPage(
                 "Default",
                 if (isDefault) "Thank you for using SonderWeb" else "Open links from other apps here",
             ) { Browser.host?.askDefaultBrowser() },
-            SettingsEntry(Icons.Outlined.DeleteSweep, "Clear browsing data", "Clear", onClick = onClear),
+            SettingsEntry(Icons.Outlined.DeleteSweep, "Clear browsing data", "Clear", about = "History, cookies, cached files", onClick = onClear),
         ),
         "Widget" to listOf(
             SettingsEntry(Icons.Outlined.Widgets, "Search widget", "Widget", if (widgets > 0) "On your home screen" else "Add it to your home screen") {
@@ -445,7 +445,7 @@ private fun MainPage(
     )
     if (look != null && look.settings.style != SettingsStyle.LIST) {
         if (BuildConfig.FIREFOX_SYNC) Spacer(Modifier.height(16.dp))
-        ThemeSettingsList(look, groups.flatMap { it.second })
+        ThemeSettingsList(look, groups.map { it.second })
         return
     }
     groups.forEach { (title, entries) ->
