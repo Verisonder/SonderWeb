@@ -123,7 +123,9 @@ object Community {
             }
             val fresh = withContext(Dispatchers.IO) {
                 runCatching {
-                    val text = String(get(LIST, MAX_LIST), Charsets.UTF_8)
+                    // While one of yours is being checked, not the copy GitHub keeps for five minutes.
+                    val now = if (sent.any { it.why == null }) "?t=" + System.currentTimeMillis() / 20_000 else ""
+                    val text = String(get(LIST + now, MAX_LIST), Charsets.UTF_8)
                     read(text).also { kept.writeText(text) }
                 }.getOrNull()
             }

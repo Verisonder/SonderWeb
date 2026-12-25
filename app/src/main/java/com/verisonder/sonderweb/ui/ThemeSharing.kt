@@ -52,6 +52,7 @@ import com.verisonder.sonderweb.data.AppTheme
 import com.verisonder.sonderweb.data.Community
 import com.verisonder.sonderweb.data.SharedTheme
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /** How many shared themes show at first, and with each "Show more". */
 private const val PAGE = 12
@@ -128,6 +129,14 @@ internal fun SharedThemes(ui: UiState, onMaker: (String) -> Unit, onPick: (Share
     if (!Community.open) return
     val p = LocalPalette.current
     LaunchedEffect(Unit) { Community.load() }
+    // One of yours is being checked: it shows up by itself once it's through.
+    val waiting = Community.sent.any { it.why == null }
+    LaunchedEffect(waiting) {
+        while (waiting) {
+            Community.load(force = true)
+            delay(25_000)
+        }
+    }
     val newest = SharedView.newest
     val most = SharedView.most
     var signingIn by remember { mutableStateOf(false) }
