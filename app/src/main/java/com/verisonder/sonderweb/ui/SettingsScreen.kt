@@ -104,6 +104,7 @@ import com.verisonder.sonderweb.core.StartArt
 import com.verisonder.sonderweb.core.SitesStyle
 import com.verisonder.sonderweb.core.SettingsStyle
 import com.verisonder.sonderweb.core.ThemePart
+import com.verisonder.sonderweb.data.ThemeFiles
 import com.verisonder.sonderweb.data.AppTheme
 import com.verisonder.sonderweb.data.Place
 import com.verisonder.sonderweb.data.Weather
@@ -136,7 +137,7 @@ private enum class Page(val title: String) {
 
 /** Every setting by name, so the search box can find it. */
 /** On Settings › Start page only with SonderWeb's own start page. */
-private val ownStartOnly = setOf("Your name", "Greeting", "Clock position", "Start page layout", "Start page background", "Wallpaper")
+private val ownStartOnly = setOf("Your name", "Greeting", "Clock position", "Start page layout")
 
 private val index: List<Pair<String, Page>> = (
     // Firefox Sync is in SonderWeb Sync only.
@@ -1186,6 +1187,48 @@ private fun StartBackgroundSettings(ui: UiState) {
     }
 }
 
+/** Start page › Background with a theme on: the theme's own, or a wallpaper of yours ([mine]). */
+@Composable
+private fun ThemeBackgroundSettings(ui: UiState, mine: String?, onPick: (String?) -> Unit) {
+    val p = LocalPalette.current
+    val prefs = Browser.prefs
+    var veil by remember { mutableStateOf(prefs.themeVeil.toFloat()) }
+    var busy by remember { mutableStateOf(false) }
+    GroupTitle("Background")
+    Group {
+        Choice("From the theme", mine == null) { onPick(null) }
+        Choice("Your wallpaper", mine != null, if (busy) "Adding the picture\u2026" else if (mine != null) "Tap to change it" else "A picture from your phone") {
+            Browser.host?.pickFiles(arrayOf("image/*"), multiple = false) { uris ->
+                val uri = uris.firstOrNull() ?: return@pickFiles
+                busy = true
+                ThemeFiles.addPicture(Browser.app, uri) { name ->
+                    busy = false
+                    if (name != null) onPick(name) else Browser.host?.toast("Couldn't use that picture")
+                }
+            }
+        }
+        if (mine != null) {
+            Column(Modifier.fillMaxWidth().background(p.field).padding(horizontal = 18.dp, vertical = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (p.dark) "Darken" else "Lighten", color = p.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    Text("${veil.roundToInt()}%", color = p.faint, fontSize = 14.sp)
+                }
+                Slider(
+                    value = veil,
+                    onValueChange = { veil = it },
+                    valueRange = 0f..80f,
+                    steps = 15,
+                    onValueChangeFinished = {
+                        prefs.themeVeil = veil.roundToInt()
+                        ui.themeVersion++
+                    },
+                    colors = SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent, inactiveTrackColor = p.line),
+                )
+            }
+        }
+    }
+}
+
 /** A round colour to tap; the chosen one has a ring. */
 @Composable
 internal fun Swatch(c: Color, selected: Boolean, label: String?, onClick: () -> Unit) {
@@ -1569,6 +1612,8 @@ private fun StartSettings(ui: UiState) {
     val button = AppTheme.of(ThemePart.BAR) == null && field
     var recent by remember { mutableStateOf(prefs.themeRecent) }
     var moves by remember { mutableStateOf(prefs.themeMoves) }
+    // Your own wallpaper on this theme's start page; null: the theme's.
+    var mine by remember(theme?.id) { mutableStateOf(theme?.let { prefs.themeWallpapers[it.id] }?.takeIf { ThemeFiles.has(Browser.app, it) }) }
 
     GroupTitle(if (theme == null) "Show" else "Show in " + theme.name.ifBlank { "your theme" })
     Group {
@@ -1619,7 +1664,7 @@ private fun StartSettings(ui: UiState) {
             prefs.themeRecent = it
             ui.themeVersion++
         }
-        if (start?.art == StartArt.DOTS || start?.art == StartArt.DISC) {
+        if (mine == null && (start?.art == StartArt.DOTS || start?.art == StartArt.DISC)) {
             val dots = start?.art == StartArt.DOTS
             Toggle(if (dots) "Moving dots" else "Moving circle", if (dots) "They make room for your finger" else "It drifts slowly behind the page", moves) {
                 moves = it
@@ -1640,7 +1685,15 @@ private fun StartSettings(ui: UiState) {
         }
     }
 
-    if (theme == null) StartBackgroundSettings(ui)
+    if (theme == null) {
+        StartBackgroundSettings(ui)
+    } else {
+        ThemeBackgroundSettings(ui, mine) { name ->
+            mine = name
+            prefs.themeWallpapers = if (name == null) prefs.themeWallpapers - theme.id else prefs.themeWallpapers + (theme.id to name)
+            ui.themeVersion++
+        }
+    }
 
     if (theme == null) GroupTitle("Layout")
     if (theme == null) Group {

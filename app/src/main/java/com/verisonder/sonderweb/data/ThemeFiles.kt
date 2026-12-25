@@ -34,6 +34,9 @@ object ThemeFiles {
     private fun file(context: Context, name: String): File? =
         if (isThemeFile(name)) File(folder(context), name).takeIf { it.isFile } else null
 
+    /** Whether the picture or font called [name] is still there. */
+    fun has(context: Context, name: String): Boolean = file(context, name) != null
+
     /** Copies the picture at [uri] in, sized for the screen; [done] gets its name (null: it didn't work). */
     fun addPicture(context: Context, uri: Uri, done: (String?) -> Unit) = add(context, done) { app, tmp ->
         if (StartBackground.copyTo(app, uri, tmp)) "jpg" else null
@@ -145,7 +148,7 @@ object ThemeFiles {
             runCatching {
                 val all = folder(app).listFiles() ?: return@runCatching
                 val prefs = Prefs(app)
-                val used = prefs.look + prefs.myThemes +
+                val used = prefs.look + prefs.myThemes + prefs.themeWallpapers.values.joinToString() +
                     app.getSharedPreferences("widgets", Context.MODE_PRIVATE).all.values.joinToString { it.toString() }
                 all.filter { it.name !in used }.forEach { it.delete() }
             }

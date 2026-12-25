@@ -301,6 +301,20 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean("search_button", v).apply()
 
     /** The search field on the start page (under the clock). */
+    /** Your own picture behind a theme's start page: the theme's id to the picture's name in
+     *  [ThemeFiles]. A theme that isn't in here shows its own. */
+    var themeWallpapers: Map<String, String>
+        get() = runCatching {
+            val o = org.json.JSONObject(sp.getString("theme_wallpapers", "") ?: "")
+            o.keys().asSequence().associateWith { o.getString(it) }
+        }.getOrDefault(emptyMap())
+        set(v) = sp.edit().putString("theme_wallpapers", org.json.JSONObject(v).toString()).apply()
+
+    /** How much of the theme's page colour lies over that picture, in percent. */
+    var themeVeil: Int
+        get() = sp.getInt("theme_veil", 32)
+        set(v) = sp.edit().putInt("theme_veil", v).apply()
+
     /** With a theme: the page you were on last, on the start page (for themes that have it). */
     var themeRecent: Boolean
         get() = sp.getBoolean("theme_recent", true)

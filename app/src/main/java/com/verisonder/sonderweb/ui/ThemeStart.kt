@@ -187,10 +187,21 @@ internal fun ThemeStart(ui: UiState, tab: Tab?, look: ThemeSpec, bar: ThemeSpec?
     }
 
     val still = small || !prefs.themeMoves
-    val finger = rememberFinger(look)?.takeIf { !still }
+    // Your own wallpaper instead of the theme's drawing (Settings › Start page). Not in the small
+    // pictures that show what a theme is like: those have no tab.
+    val wallpaper = remember(look.id, ui.themeVersion, tab == null) {
+        if (tab == null) null else prefs.themeWallpapers[look.id]?.takeIf { ThemeFiles.has(ctx, it) }
+    }
+    val finger = rememberFinger(look)?.takeIf { !still && wallpaper == null }
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg).watched(finger)) {
         // Still in small pictures of it, and while a panel covers it.
-        ThemeArt(look, Modifier.fillMaxSize(), sun = true, moves = !still && ui.panel == Panel.None, finger = finger)
+        if (wallpaper != null) {
+            ThemeFiles.picture(wallpaper)?.let { w ->
+                Image(w, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                // The page's colour over it, so the clock and names can be read.
+                Box(Modifier.fillMaxSize().background(p.bg.copy(alpha = prefs.themeVeil.coerceIn(0, 80) / 100f)))
+            }
+        } else ThemeArt(look, Modifier.fillMaxSize(), sun = true, moves = !still && ui.panel == Panel.None, finger = finger)
         val room = (maxHeight - top - bottom).coerceAtLeast(0.dp)
         Column(
             Modifier
