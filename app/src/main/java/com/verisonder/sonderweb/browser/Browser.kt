@@ -103,6 +103,7 @@ object Browser {
         started = true
         app = context.applicationContext
         prefs = Prefs(app)
+        com.verisonder.sonderweb.data.AppTheme.load()
         mainDb = Db(app)
         mainDb.interruptRunning()
         Profiles.load(app, prefs)
@@ -172,10 +173,15 @@ object Browser {
     private fun etpLevel() =
         if (prefs.strictTracking) ContentBlocking.EtpLevel.STRICT else ContentBlocking.EtpLevel.DEFAULT
 
-    private fun colorScheme() = when (prefs.theme) {
-        1 -> GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
-        2, 3 -> GeckoRuntimeSettings.COLOR_SCHEME_DARK
-        else -> GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM
+    /** Pages are asked for the same light or dark look as the app (a theme says which it is). */
+    private fun colorScheme(): Int {
+        val themeDark = com.verisonder.sonderweb.data.AppTheme.current?.colors?.dark
+        return when {
+            themeDark == true -> GeckoRuntimeSettings.COLOR_SCHEME_DARK
+            themeDark == false || prefs.theme == 1 -> GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
+            prefs.theme == 2 || prefs.theme == 3 -> GeckoRuntimeSettings.COLOR_SCHEME_DARK
+            else -> GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM
+        }
     }
 
     private fun insecureMode() =

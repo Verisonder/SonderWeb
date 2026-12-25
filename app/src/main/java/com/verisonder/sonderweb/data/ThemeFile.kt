@@ -12,6 +12,7 @@ import com.verisonder.sonderweb.core.SitesStyle
 import com.verisonder.sonderweb.core.StartArt
 import com.verisonder.sonderweb.core.StartBlock
 import com.verisonder.sonderweb.core.StartSpec
+import com.verisonder.sonderweb.core.StripColor
 import com.verisonder.sonderweb.core.StripSpec
 import com.verisonder.sonderweb.core.SurfaceSpec
 import com.verisonder.sonderweb.core.TabsSpec
@@ -55,7 +56,7 @@ object ThemeFile {
                 all.put(
                     JSONObject().put("edge", s.edge.name)
                         .put("pieces", JSONArray().also { p -> s.pieces.forEach { p.put(names(it)) } })
-                        .put("floating", s.floating).put("margin", s.margin).put("height", s.height).put("corner", s.corner)
+                        .put("color", s.color.name).put("floating", s.floating).put("margin", s.margin).put("height", s.height).put("corner", s.corner)
                         .put("labels", s.labels).put("wrap", s.wrap).put("hide_on_scroll", s.hideOnScroll),
                 )
             }
@@ -136,6 +137,7 @@ object ThemeFile {
         return StripSpec(
             edge = edge,
             pieces = (0 until minOf(pieces.length(), 8)).map { list<BarItem>(pieces.optJSONArray(it)) },
+            color = pick(s.optString("color"), StripColor.BAR),
             floating = s.optBoolean("floating"),
             margin = s.optInt("margin", 12),
             height = s.optInt("height", 56),

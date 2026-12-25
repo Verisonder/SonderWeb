@@ -1342,6 +1342,7 @@ private fun AboutPage(ui: UiState) {
             "uBlock Origin by Raymond Hill (GPL-3.0), included unmodified\n" +
             "Inter typeface (SIL Open Font License 1.1)\n" +
             "Clock fonts: Unbounded, Philosopher, Doto, Space Grotesk, Fraunces, Cinzel, Michroma, Major Mono Display, Zen Dots, Bungee, Silkscreen (SIL Open Font License 1.1)\n" +
+            "Themes: the fonts Manrope, Pixelify Sans and Bricolage Grotesque (SIL Open Font License 1.1), Phosphor Icons and Pixelarticons (MIT)\n" +
             "No accounts, no telemetry, no tracking.",
     )
 }

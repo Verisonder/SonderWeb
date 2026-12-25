@@ -63,7 +63,7 @@ object SonderThemes {
         icons = ThemeIcons.PIXEL,
         strips = listOf(
             StripSpec(Edge.TOP, listOf(listOf(ADDRESS, RELOAD)), height = 58, corner = 0),
-            StripSpec(Edge.BOTTOM, listOf(listOf(BACK, HOME, NEW_TAB, TABS, MENU)), height = 88, corner = 0, labels = true),
+            StripSpec(Edge.BOTTOM, listOf(listOf(BACK, HOME, NEW_TAB, TABS, MENU)), color = StripColor.BG, height = 88, corner = 0, labels = true),
         ),
         menu = MenuSpec(
             style = MenuStyle.FULL,
@@ -91,7 +91,7 @@ object SonderThemes {
         icons = ThemeIcons.BOLD,
         strips = listOf(
             StripSpec(Edge.RIGHT, listOf(listOf(SEARCH, NEW_TAB, TABS, BarItem.BOOKMARKS, MENU)), floating = true, margin = 10, height = 64, corner = 32, wrap = true),
-            StripSpec(Edge.BOTTOM, listOf(listOf(ADDRESS)), floating = true, margin = 10, height = 58, corner = 29, wrap = true),
+            StripSpec(Edge.BOTTOM, listOf(listOf(ADDRESS)), color = StripColor.INK, floating = true, margin = 10, height = 58, corner = 29, wrap = true),
         ),
         menu = MenuSpec(
             style = MenuStyle.BUBBLES,

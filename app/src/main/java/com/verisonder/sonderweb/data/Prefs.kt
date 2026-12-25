@@ -429,6 +429,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("accent", 0)
         set(v) = sp.edit().putInt("accent", v).apply()
 
+    /** Settings › Appearance: the theme in use, as its file's text; empty = SonderWeb's own look. */
+    var look: String
+        get() = sp.getString("look", "") ?: ""
+        set(v) = sp.edit().putString("look", v).apply()
+
     /** Links from other apps ask first: open in a normal or a private tab, or not at all. */
     var askOutsideLinks: Boolean
         get() = sp.getBoolean("ask_links", false)

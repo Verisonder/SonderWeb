@@ -59,4 +59,16 @@ class ThemeSpecTest {
         assertEquals(88, t.strips.first().height)
         assertEquals(0, t.strips.first().margin)
     }
+
+    @Test
+    fun oneMenuInAll() {
+        val t = SonderThemes.Sidecar.copy(
+            strips = listOf(
+                StripSpec(Edge.RIGHT, listOf(listOf(BarItem.MENU, BarItem.TABS))),
+                StripSpec(Edge.BOTTOM, listOf(listOf(BarItem.ADDRESS, BarItem.MENU))),
+            ),
+        ).safe()
+        assertEquals(1, t.items().count { it == BarItem.MENU })
+        assertEquals(Edge.BOTTOM, t.mainStrip.edge)
+    }
 }

@@ -25,6 +25,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import com.verisonder.sonderweb.browser.Bar
+import com.verisonder.sonderweb.core.Edge
+import com.verisonder.sonderweb.core.ThemeSpec
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.outlined.Refresh
@@ -164,7 +166,10 @@ fun BrowserScreen(activity: MainActivity) {
     val tab = Browser.current
     // Reading themeVersion makes a theme change in Settings recompose this screen.
     val theme = ui.themeVersion.let { Browser.prefs.theme }
-    val base = paletteFor(theme, ui.themeVersion.let { Browser.prefs.pureBlack })
+    // A theme draws the bar and its buttons itself. Private tabs keep their own look.
+    val look = if (tab?.isPrivate == true) null else com.verisonder.sonderweb.data.AppTheme.current
+    val usual = paletteFor(theme, ui.themeVersion.let { Browser.prefs.pureBlack })
+    val base = look?.let { paletteOf(it) } ?: usual
     val palette = if (tab?.isPrivate == true) PrivatePalette else base
 
     // Navigation bar icons follow the bar colour (status bar icons: further down, by what's under them).
@@ -191,8 +196,15 @@ fun BrowserScreen(activity: MainActivity) {
     }
 
     // ---- The bar: always there, sliding away, or shrunk into a small button ----
-    val barTop = remember(ui.themeVersion) { Browser.prefs.barOnTop }
-    val hideMode = remember(ui.themeVersion) { Browser.prefs.barHide }
+    val usualTop = remember(ui.themeVersion) { Browser.prefs.barOnTop }
+    val usualHide = remember(ui.themeVersion) { Browser.prefs.barHide }
+    val barTop = if (look != null) look.mainStrip.edge == Edge.TOP else usualTop
+    // A theme's bar slides away or stays (it doesn't shrink into the small button).
+    val hideMode = when {
+        look == null -> usualHide
+        usualHide == Bar.ALWAYS || !look.mainStrip.hideOnScroll -> Bar.ALWAYS
+        else -> Bar.SLIDE
+    }
     LaunchedEffect(hideMode) { Bar.setMode(hideMode) }
     // On the start page the bar starts as the small button (button mode).
     LaunchedEffect(tab, tab?.isBlank) { if (tab?.isBlank == true) Bar.collapse() }
@@ -204,8 +216,13 @@ fun BrowserScreen(activity: MainActivity) {
     LaunchedEffect(barMeasured, ui.editing, ui.sheetShown) {
         if (!ui.editing && !ui.sheetShown && barMeasured > 0) barPx = barMeasured
     }
+    // A theme's second strip, along the opposite edge (0 without one).
+    val hasOther = look != null && look.strips.any { it.edge == if (barTop) Edge.BOTTOM else Edge.TOP }
+    var otherMeasured by remember { mutableIntStateOf(0) }
+    val otherPx = if (hasOther) otherMeasured else 0
     // The start page shows no bar: only the tabs button and the menu (the bar comes back to type).
-    val startPage = tab?.isBlank == true && !ui.editing && !ui.finding
+    // A theme's strips are there too.
+    val startPage = look == null && tab?.isBlank == true && !ui.editing && !ui.finding
     // Settings › Start page › Phone's time and battery: hidden while the start page is on screen.
     LaunchedEffect(tab?.isBlank == true && ui.panel == Panel.None, ui.themeVersion) {
         activity.onStartPage = tab?.isBlank == true && ui.panel == Panel.None
@@ -259,6 +276,12 @@ fun BrowserScreen(activity: MainActivity) {
     // The bar already covers the strip on its side: only the rest of it lies over the page.
     val overPage = (barPx - if (barTop) safeTop else safeBottom).coerceAtLeast(0)
     val overOffset = { barOffsetState.value.coerceIn(0f, overPage.toFloat()) }
+    // The same for a theme's strip along the other edge, which slides away together with the bar.
+    val otherOver = (otherPx - if (barTop) safeBottom else safeTop).coerceAtLeast(0)
+    val topOver = if (barTop) overPage else otherOver
+    val covered = overPage + otherOver
+    // How far the strips are away: 0 all there, 1 gone.
+    val away = { if (overPage > 0) overOffset() / overPage else 0f }
     // The strip by the camera hole shows only at the top of a page: once you scroll, the page
     // glides up and fills the screen to the very top.
     val stripState = animateFloatAsState(
@@ -270,20 +293,21 @@ fun BrowserScreen(activity: MainActivity) {
     // How far below the screen's top the page starts (not counting a top bar). A top bar that is
     // showing still needs the strip under it, so it only goes as the bar slides away.
     val pageTop = {
-        if (barTop && overPage > 0) {
-            maxOf(stripState.value, safeTop * (1f - overOffset() / overPage))
+        if (topOver > 0) {
+            maxOf(stripState.value, safeTop * (1f - away()))
         } else {
             stripState.value
         }
     }
-    LaunchedEffect(overPage, safeBottom, safeTop, activity.fullView) {
+    val pageY = { (pageTop() + topOver * (1f - away())).roundToInt() }
+    LaunchedEffect(overPage, otherOver, barTop, safeBottom, safeTop, activity.fullView) {
         // The page is as tall as the screen; whatever it is pushed down by runs off the bottom,
         // so the engine counts that as covered too (fixed bottom elements stay in sight).
-        activity.geckoView.setDynamicToolbarMaxHeight(if (activity.fullView) 0 else overPage + safeBottom + safeTop)
-        com.verisonder.sonderweb.browser.Delegates.coveredBottom = if (activity.fullView) 0 else overPage + safeBottom + safeTop
+        activity.geckoView.setDynamicToolbarMaxHeight(if (activity.fullView) 0 else covered + safeBottom + safeTop)
+        com.verisonder.sonderweb.browser.Delegates.coveredBottom = if (activity.fullView) 0 else covered + safeBottom + safeTop
         // Follows the bar and the strip frame by frame without recomposing anything.
         androidx.compose.runtime.snapshotFlow {
-            if (activity.fullView) 0 else -(overOffset() + safeTop - pageTop()).roundToInt()
+            if (activity.fullView) 0 else -(covered * away() + safeTop - pageTop()).roundToInt()
         }.collect { activity.geckoView.setVerticalClipping(it) }
     }
     // While typing the bar is always fully shown, so suggestions sit right under (or over) it.
@@ -395,13 +419,13 @@ fun BrowserScreen(activity: MainActivity) {
                                     Modifier
                                 } else {
                                     Modifier.offset {
-                                        IntOffset(0, (pageTop() + if (barTop) overPage - overOffset() else 0f).roundToInt())
+                                        IntOffset(0, pageY())
                                     }
                                 },
                             ),
                     )
                     if (tab != null && !tab.isBlank && !activity.fullView) {
-                        PullIndicator(tab) { (pageTop() + if (barTop) overPage - overOffset() else 0f).roundToInt() }
+                        PullIndicator(tab) { pageY() }
                     }
                     // Opening the start page covers the engine view at once, so the previous page
                     // never shows through while the start page fades in.
@@ -419,7 +443,7 @@ fun BrowserScreen(activity: MainActivity) {
                     ) {
                         Box(Modifier.fillMaxSize()) { StartPage(ui) }
                     }
-                    BackSwipeLayer(backSwipe, ui) { (pageTop() + if (barTop) overPage - overOffset() else 0f).roundToInt() }
+                    BackSwipeLayer(backSwipe, ui) { pageY() }
                     AnimatedVisibility(
                         visible = ui.editing && tab != null,
                         enter = fadeIn(tween(160)),
@@ -471,13 +495,35 @@ fun BrowserScreen(activity: MainActivity) {
                 ) {
                     Scaled(remember(ui.themeVersion) { Browser.prefs.barSize / 100f }) { StartProfileButton(ui, Modifier.padding(12.dp)) }
                 }
+                // A theme's other strips: along the opposite edge, or a dock on a side.
+                if (look != null) {
+                    AnimatedVisibility(
+                        visible = !activity.fullView && !ui.editing && !ui.finding && !ui.sheetShown,
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(120)),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            Scaled(remember(ui.themeVersion) { Browser.prefs.barSize / 100f }) {
+                                ThemeStrips(
+                                    ui,
+                                    tab,
+                                    look,
+                                    // A dock stands on whatever is at the bottom.
+                                    bottomPx = if (barTop) maxOf(otherPx, safeBottom) else maxOf(barPx, safeBottom),
+                                    away = away,
+                                ) { otherMeasured = it }
+                            }
+                        }
+                    }
+                }
                 AnimatedVisibility(
                     visible = !startPage && !activity.fullView,
                     enter = fadeIn(tween(180)),
                     exit = fadeOut(tween(120)),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    Box(Modifier.fillMaxSize()) { BarArea(ui, tab, barTop, hideMode, { morphState.value }, { barOffsetState.value }) { barMeasured = it } }
+                    Box(Modifier.fillMaxSize()) { BarArea(ui, tab, barTop, hideMode, look, { morphState.value }, { barOffsetState.value }) { barMeasured = it } }
                 }
             }
 
@@ -516,7 +562,15 @@ fun BrowserScreen(activity: MainActivity) {
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(bottom = if (barTop && ui.panel == Panel.None) 16.dp else 72.dp),
+                    .padding(
+                        bottom = when {
+                            ui.panel != Panel.None -> 72.dp
+                            // Just above a theme's bottom strip.
+                            look != null -> with(density) { (covered - topOver).toDp() } + 12.dp
+                            barTop -> 16.dp
+                            else -> 72.dp
+                        },
+                    ),
             ) { data ->
                 // Swipe it sideways or down to put it away.
                 SwipeAway(id = data, onGone = { data.dismiss() }) {
@@ -609,7 +663,12 @@ fun BrowserScreen(activity: MainActivity) {
                 MiniPlayer(
                     miniTab,
                     activity.geckoView,
-                    bottomGap = if (barTop && ui.panel == Panel.None) 16.dp else 84.dp,
+                    bottomGap = when {
+                        ui.panel != Panel.None -> 84.dp
+                        look != null -> with(density) { (covered - topOver).toDp() } + 16.dp
+                        barTop -> 16.dp
+                        else -> 84.dp
+                    },
                 ) {
                     // Open: back to the video's own tab, full size.
                     ui.panel = Panel.None
@@ -627,6 +686,7 @@ private fun BoxScope.BarArea(
     tab: com.verisonder.sonderweb.browser.Tab?,
     barTop: Boolean,
     hideMode: Int,
+    look: ThemeSpec?,
     morph: () -> Float,
     barOffset: () -> Float,
     onBarSize: (Int) -> Unit,
@@ -699,9 +759,11 @@ private fun BoxScope.BarArea(
         // Settings › Tabs › Swipe up for tabs: up opens the tab list (down still puts it away).
         val swipeTabs = !barTop && !ui.editing && !ui.finding && remember(ui.themeVersion, ui.panel) { Browser.prefs.swipeUpTabs }
         val pull = remember { androidx.compose.animation.core.Animatable(0f) }
+        // A theme's address pill sits beside its dock, and only takes the touches on itself.
+        val spot = if (look != null) look.stripSpot(look.mainStrip) else if (barTop) Alignment.TopCenter else Alignment.BottomCenter
         Box(
             Modifier
-                .align(if (barTop) Alignment.TopCenter else Alignment.BottomCenter)
+                .align(spot)
                 .onSizeChanged { onBarSize(it.height) }
                 .graphicsLayer { translationY = if (barTop) -barOffset() else barOffset() + pull.value },
         ) {
@@ -717,7 +779,7 @@ private fun BoxScope.BarArea(
                     null
                 },
             ) {
-                SwipeToCompact(!ui.editing && !ui.finding && hideMode != Bar.ALWAYS) { Scaled(barScale) { AddressBar(ui, tab, barTop) } }
+                SwipeToCompact(!ui.editing && !ui.finding && hideMode != Bar.ALWAYS) { Scaled(barScale) { AddressBar(ui, tab, barTop, look) } }
             }
         }
         DownHandle(barTop, tab)

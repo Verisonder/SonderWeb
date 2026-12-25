@@ -107,6 +107,7 @@ import com.verisonder.sonderweb.browser.Delegates
 import com.verisonder.sonderweb.browser.Tab
 import com.verisonder.sonderweb.browser.Ublock
 import com.verisonder.sonderweb.browser.Vpn
+import com.verisonder.sonderweb.core.ThemeSpec
 import com.verisonder.sonderweb.core.UrlText
 
 fun startEditing(ui: UiState, tab: Tab?) {
@@ -123,19 +124,19 @@ fun submit(ui: UiState, text: String) {
 }
 
 @Composable
-fun AddressBar(ui: UiState, tab: Tab?, top: Boolean) {
+fun AddressBar(ui: UiState, tab: Tab?, top: Boolean, look: ThemeSpec? = null) {
     // Typing: the bar becomes the search sheet. The sheet rises out of the bar (its own opening
     // motion) and sinks back into it when it closes, while the bar fades back in underneath.
     val sheet = remember { MutableTransitionState(false) }
     sheet.targetState = ui.editing
     val sheetShown = sheet.currentState || sheet.targetState
     LaunchedEffect(sheetShown) { ui.sheetShown = sheetShown }
-    Box(contentAlignment = if (top) Alignment.TopCenter else Alignment.BottomCenter) {
+    Box(contentAlignment = look?.let { it.stripSpot(it.mainStrip) } ?: if (top) Alignment.TopCenter else Alignment.BottomCenter) {
         AnimatedVisibility(
             visible = !ui.editing,
             enter = fadeIn(tween(200, delayMillis = 70)),
             exit = ExitTransition.None,
-        ) { BarBody(ui, tab, top) }
+        ) { if (look != null) ThemeStrip(ui, tab, look, look.mainStrip) else BarBody(ui, tab, top) }
         AnimatedVisibility(
             visibleState = sheet,
             enter = EnterTransition.None,
@@ -288,7 +289,7 @@ fun StartSearchButton(ui: UiState, tab: Tab, modifier: Modifier) {
 
 /** Find in page: type, see "3/12", step up and down. */
 @Composable
-private fun RowScope.FindBar(ui: UiState, tab: Tab) {
+internal fun RowScope.FindBar(ui: UiState, tab: Tab) {
     val p = LocalPalette.current
     val finder = tab.session.finder
     val focus = remember { FocusRequester() }
@@ -348,13 +349,25 @@ private fun RowScope.FindBar(ui: UiState, tab: Tab) {
 
 /** The rounded address field when not typing: site lock, the site's name, uBlock Origin's count. */
 @Composable
-private fun Omnibox(ui: UiState, tab: Tab?, modifier: Modifier, pop: NewTabPop? = null, top: Boolean = false) {
+internal fun Omnibox(
+    ui: UiState,
+    tab: Tab?,
+    modifier: Modifier,
+    pop: NewTabPop? = null,
+    top: Boolean = false,
+    height: androidx.compose.ui.unit.Dp = 40.dp,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(20.dp),
+    color: androidx.compose.ui.graphics.Color = LocalPalette.current.field,
+    // Only as wide as the address, and the uBlock count (a theme's narrow field leaves it out).
+    wrap: Boolean = false,
+    shield: Boolean = true,
+) {
     val p = LocalPalette.current
     Row(
         modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(p.field)
+            .height(height)
+            .clip(shape)
+            .background(color)
             .then(if (pop != null) Modifier.holdForNewTab(pop, top, tab?.isPrivate ?: false, onNewTab = { startEditing(ui, it) }) { startEditing(ui, tab) } else Modifier.clickable { startEditing(ui, tab) })
             .padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -395,9 +408,9 @@ private fun Omnibox(ui: UiState, tab: Tab?, modifier: Modifier, pop: NewTabPop? 
             fontSize = 15.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f, fill = !wrap),
         )
-        if (tab != null && !tab.isBlank && Ublock.extension != null) ShieldButton(tab)
+        if (shield && tab != null && !tab.isBlank && Ublock.extension != null) ShieldButton(tab) else if (wrap) Spacer(Modifier.width(12.dp))
     }
 }
 

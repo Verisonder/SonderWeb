@@ -24,7 +24,10 @@ data class ThemeSpec(
     val menu: MenuSpec = MenuSpec(),
     val tabs: TabsSpec = TabsSpec(),
     val start: StartSpec = StartSpec(),
-)
+) {
+    /** The strip with the address: the bar that typing and Find in page open from. */
+    val mainStrip: StripSpec get() = strips.first { s -> s.pieces.any { BarItem.ADDRESS in it } }
+}
 
 /** Colours as 0xAARRGGBB. */
 data class ThemeColors(
@@ -58,10 +61,15 @@ enum class Edge { TOP, BOTTOM, LEFT, RIGHT }
 /** What a strip can hold. ADDRESS is the address field, with the site lock in it. */
 enum class BarItem { ADDRESS, BACK, FORWARD, HOME, RELOAD, SEARCH, NEW_TAB, TABS, BOOKMARKS, HISTORY, PRIVATE, SHARE, TRANSLATE, MENU }
 
+/** What a strip is painted with: the bar's colour, the background's, a card's, or the text's (with
+ *  what's on it in the background's colour). */
+enum class StripColor { BAR, BG, CARD, INK }
+
 /** Buttons along one edge of the screen, in one or more pieces. */
 data class StripSpec(
     val edge: Edge,
     val pieces: List<List<BarItem>>,
+    val color: StripColor = StripColor.BAR,
     /** Touching the screen's edge, or floating [margin] dp away from it. */
     val floating: Boolean = false,
     val margin: Int = 12,
@@ -160,8 +168,9 @@ fun ThemeSpec.safe(): ThemeSpec {
         onAccent = readable(solid(c.onAccent), listOf(solid(c.accent)), 4.5),
     )
 
-    // One strip to an edge, each button once in a strip, the address once in all.
+    // One strip to an edge, each button once in a strip, the address and the menu once in all.
     var address = false
+    var menuSeen = false
     val fixedStrips = strips.distinctBy { it.edge }.mapNotNull { s ->
         val seen = mutableSetOf<BarItem>()
         val side = s.edge == Edge.LEFT || s.edge == Edge.RIGHT
@@ -169,9 +178,11 @@ fun ThemeSpec.safe(): ThemeSpec {
             piece.filter { item ->
                 when {
                     item == BarItem.ADDRESS && (address || side) -> false
+                    item == BarItem.MENU && menuSeen -> false
                     !seen.add(item) -> false
                     else -> {
                         if (item == BarItem.ADDRESS) address = true
+                        if (item == BarItem.MENU) menuSeen = true
                         true
                     }
                 }

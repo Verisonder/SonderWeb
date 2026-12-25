@@ -20,6 +20,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import com.verisonder.sonderweb.R
+import com.verisonder.sonderweb.core.ThemeFont
+import com.verisonder.sonderweb.core.ThemeSpec
+import com.verisonder.sonderweb.data.AppTheme
 
 /**
  * Plain browser colours, close to Chromium's: grey toolbar, a rounded grey address field, one blue.
@@ -106,9 +109,49 @@ object AppFont {
     var phone by mutableStateOf(runCatching { com.verisonder.sonderweb.browser.Browser.prefs.phoneFont }.getOrDefault(false))
 }
 
-/** The font of the app's own screens: Inter, or the phone's font (see [AppFont]). */
+private val Manrope = FontFamily(
+    Font(R.font.theme_manrope_regular, FontWeight.Normal),
+    Font(R.font.theme_manrope_bold, FontWeight.Bold),
+)
+private val Pixelify = FontFamily(
+    Font(R.font.theme_pixelify_regular, FontWeight.Normal),
+    Font(R.font.theme_pixelify_bold, FontWeight.Bold),
+)
+private val Bricolage = FontFamily(
+    Font(R.font.theme_bricolage_regular, FontWeight.Normal),
+    Font(R.font.theme_bricolage_bold, FontWeight.Bold),
+)
+
+/** The font of the app's own screens: the theme's, else Inter or the phone's font (see [AppFont]). */
 val Inter: FontFamily
-    get() = if (AppFont.phone) FontFamily.Default else InterFonts
+    get() = when (AppTheme.current?.font) {
+        ThemeFont.INTER -> InterFonts
+        ThemeFont.PHONE -> FontFamily.Default
+        ThemeFont.MANROPE -> Manrope
+        ThemeFont.PIXEL -> Pixelify
+        ThemeFont.BRICOLAGE -> Bricolage
+        null -> if (AppFont.phone) FontFamily.Default else InterFonts
+    }
+
+/** A theme's colours as the app's palette. */
+fun paletteOf(t: ThemeSpec): Palette {
+    val c = t.colors
+    val usual = if (c.dark) DarkPalette else LightPalette
+    return Palette(
+        dark = c.dark,
+        bg = Color(c.bg),
+        bar = Color(c.bar),
+        field = Color(c.field),
+        card = Color(c.card),
+        line = Color(c.line),
+        text = Color(c.text),
+        mute = Color(c.mute),
+        faint = Color(c.mute),
+        accent = Color(c.accent),
+        privateAccent = usual.privateAccent,
+        danger = usual.danger,
+    )
+}
 
 /** Text centred in its line box, so short labels sit in the middle of what holds them. */
 val Centered = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)

@@ -1,12 +1,16 @@
-Clock fonts in res/font/clock_*.ttf (digits and colon only; the Dot font's colon redrawn as two dots; variable fonts fixed at one weight).
+Clock fonts in res/font/clock_*.ttf (digits and colon only; the Dot font's colon redrawn as two dots; variable fonts fixed at one weight),
+and theme fonts in res/font/theme_*.ttf (Latin letters only, fixed weights).
 
 Copyright 2023 The Bungee Project Authors (https://github.com/djrrb/Bungee)
+Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
 Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)
 Copyright 2024 The Doto Project Authors (https://github.com/oliverlalan/Doto)
 Copyright 2018 The Fraunces Project Authors (https://github.com/undercasetype/Fraunces)
 Copyright 2018 The Major Mono Project Authors (https://github.com/googlefonts/majormono)
+Copyright 2019 The Manrope Project Authors (https://github.com/googlefonts/manrope)
 Copyright 2011 The Michroma Project Authors (https://github.com/googlefonts/Michroma-font)
 Copyright 2011 The Philosopher Project Authors (https://github.com/alexeiva/philosopher)
+Copyright 2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans)
 Copyright 2001 The Silkscreen Project Authors (https://github.com/googlefonts/silkscreen)
 Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk)
 Copyright 2022 The Unbounded Project Authors (https://github.com/googlefonts/unbounded)
