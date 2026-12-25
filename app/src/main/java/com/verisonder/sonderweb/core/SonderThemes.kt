@@ -6,7 +6,6 @@ import com.verisonder.sonderweb.core.BarItem.HOME
 import com.verisonder.sonderweb.core.BarItem.MENU
 import com.verisonder.sonderweb.core.BarItem.NEW_TAB
 import com.verisonder.sonderweb.core.BarItem.RELOAD
-import com.verisonder.sonderweb.core.BarItem.SEARCH
 import com.verisonder.sonderweb.core.BarItem.TABS
 
 /** The official themes, by SondeR: always in the app, first on the themes page. */
@@ -90,7 +89,7 @@ object SonderThemes {
         font = ThemeFont.BRICOLAGE,
         icons = ThemeIcons.BOLD,
         strips = listOf(
-            StripSpec(Edge.RIGHT, listOf(listOf(SEARCH, NEW_TAB, TABS, BarItem.BOOKMARKS, MENU)), floating = true, margin = 10, height = 64, corner = 32, wrap = true),
+            StripSpec(Edge.RIGHT, listOf(listOf(NEW_TAB, TABS, BarItem.BOOKMARKS, MENU)), floating = true, margin = 10, height = 64, corner = 32, wrap = true),
             StripSpec(Edge.BOTTOM, listOf(listOf(ADDRESS)), color = StripColor.INK, floating = true, margin = 10, height = 58, corner = 29, wrap = true),
         ),
         menu = MenuSpec(
@@ -102,4 +101,7 @@ object SonderThemes {
     )
 
     val all = listOf(Thumbline, ThumblineGlass, Cartridge, Sidecar)
+
+    /** [t] as this version of the app has it, if it's one of ours: updates change our themes too. */
+    fun latest(t: ThemeSpec): ThemeSpec = all.firstOrNull { it.id == t.id && it.author == t.author } ?: t
 }

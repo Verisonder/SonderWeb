@@ -71,4 +71,12 @@ class ThemeSpecTest {
         assertEquals(1, t.items().count { it == BarItem.MENU })
         assertEquals(Edge.BOTTOM, t.mainStrip.edge)
     }
+
+    @Test
+    fun ourThemesFollowTheApp() {
+        val old = SonderThemes.Sidecar.copy(about = "an older version")
+        assertEquals(SonderThemes.Sidecar, SonderThemes.latest(old))
+        val other = old.copy(author = "someone")
+        assertEquals(other, SonderThemes.latest(other))
+    }
 }

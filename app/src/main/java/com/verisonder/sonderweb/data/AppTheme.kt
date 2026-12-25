@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.verisonder.sonderweb.browser.Browser
+import com.verisonder.sonderweb.core.SonderThemes
 import com.verisonder.sonderweb.core.ThemeSpec
 import com.verisonder.sonderweb.core.safe
 
@@ -14,7 +15,7 @@ object AppTheme {
 
     /** The theme from last time, once the settings are there. */
     fun load() {
-        current = Browser.prefs.look.takeIf { it.isNotEmpty() }?.let { ThemeFile.read(it) }
+        current = Browser.prefs.look.takeIf { it.isNotEmpty() }?.let { ThemeFile.read(it) }?.let { SonderThemes.latest(it) }
     }
 
     /** Uses [theme] from now on (null: SonderWeb's own look again). */

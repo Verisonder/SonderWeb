@@ -1,6 +1,11 @@
 package com.verisonder.sonderweb.ui
 
 import android.text.format.DateFormat
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -43,6 +48,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -155,7 +161,8 @@ internal fun ThemeStart(ui: UiState, tab: Tab?, look: ThemeSpec, small: Boolean)
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)) {
-        ThemeArt(look, Modifier.fillMaxSize(), sun = true)
+        // Still in small pictures of it, and while a panel covers it.
+        ThemeArt(look, Modifier.fillMaxSize(), sun = true, moves = !small && ui.panel == Panel.None)
         val room = (maxHeight - top - bottom).coerceAtLeast(0.dp)
         Column(
             Modifier
@@ -316,14 +323,29 @@ private fun Recent(tab: Tab?, look: ThemeSpec) {
     }
 }
 
-/** The theme's drawing behind the start page. [sun]: with the disc over the waves. */
+/** The disc wanders slowly round its place: two unhurried swings that never quite line up. */
 @Composable
-internal fun ThemeArt(look: ThemeSpec, modifier: Modifier, sun: Boolean) {
+private fun Modifier.drift(): Modifier {
+    val turn = rememberInfiniteTransition(label = "drift")
+    val full = 2f * Math.PI.toFloat()
+    val a = turn.animateFloat(0f, full, infiniteRepeatable(tween(13_000, easing = LinearEasing)), label = "driftX")
+    val b = turn.animateFloat(0f, full, infiniteRepeatable(tween(17_000, easing = LinearEasing)), label = "driftY")
+    // Read only here: each frame just moves the finished drawing.
+    return graphicsLayer {
+        translationX = 16.dp.toPx() * kotlin.math.sin(a.value)
+        translationY = 12.dp.toPx() * kotlin.math.sin(b.value)
+    }
+}
+
+/** The theme's drawing behind the start page. [sun]: with the disc over the waves. [moves]: the
+ *  big disc drifts a little. */
+@Composable
+internal fun ThemeArt(look: ThemeSpec, modifier: Modifier, sun: Boolean, moves: Boolean = false) {
     val art = look.start.art
     if (art == StartArt.NONE) return
     val p = LocalPalette.current
     val c = if (look.start.artColor == 0) p.line else Color(look.start.artColor)
-    Canvas(modifier) {
+    Canvas(if (moves && art == StartArt.DISC) modifier.drift() else modifier) {
         val w = size.width
         val h = size.height
         when (art) {
