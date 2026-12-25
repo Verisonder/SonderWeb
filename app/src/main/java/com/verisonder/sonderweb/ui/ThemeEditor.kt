@@ -705,6 +705,8 @@ internal fun MyThemesPage(ui: UiState, onOptions: () -> Unit) {
         ui.draft = ThemeDraft(it.copy(id = MyThemes.newId(), name = "", author = "", credit = "", link = "", about = ""), it.name, isNew = true)
     }
     asking?.let { ThemeSheet(ui, it) { asking = null } }
+    var sharing by remember { mutableStateOf<ThemeSpec?>(null) }
+    sharing?.let { ShareTheme(ui, it) { sharing = null } }
 
     val shape = RoundedCornerShape(20.dp)
     (listOf<ThemeSpec?>(null) + MyThemes.list).chunked(2).forEach { line ->
@@ -726,6 +728,9 @@ internal fun MyThemesPage(ui: UiState, onOptions: () -> Unit) {
                         ThemeCard(ui, t, Modifier.fillMaxWidth()) { asking = t }
                         Row(Modifier.padding(top = 2.dp)) {
                             Small("Edit", p.accentInk) { ui.draft = ThemeDraft(t, t.name, isNew = false) }
+                            if (com.verisonder.sonderweb.data.Community.open) Small("Share", p.accentInk) {
+                                if (com.verisonder.sonderweb.data.Community.isOurs(t)) Browser.host?.toast("Change something in it first") else sharing = t
+                            }
                             Small("Delete", p.mute) { deleting = t }
                         }
                     }

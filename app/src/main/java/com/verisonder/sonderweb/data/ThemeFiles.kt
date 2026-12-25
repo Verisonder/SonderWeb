@@ -6,7 +6,9 @@ import android.graphics.Typeface
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.Font
@@ -33,6 +35,27 @@ object ThemeFiles {
 
     private fun file(context: Context, name: String): File? =
         if (isThemeFile(name)) File(folder(context), name).takeIf { it.isFile } else null
+
+    /** The file called [name], if it's there. */
+    internal fun path(context: Context, name: String): File? = file(context, name)
+
+    /** Goes up when a shared theme's picture has arrived, so what shows it looks again. */
+    var arrived by mutableIntStateOf(0)
+
+    /** Keeps a fetched picture, if [bytes] are what [name] says and make a picture of a sensible size. */
+    internal fun keep(context: Context, name: String, bytes: ByteArray): Boolean {
+        if (!isThemeFile(name) || !name.endsWith(".jpg")) return false
+        if (MessageDigest.getInstance("SHA-1").digest(bytes).joinToString("") { "%02x".format(it) } + ".jpg" != name) return false
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outMimeType != "image/jpeg" || bounds.outWidth !in 1..4096 || bounds.outHeight !in 1..4096) return false
+        return runCatching {
+            folder(context).mkdirs()
+            val tmp = File.createTempFile("new", ".tmp", folder(context))
+            tmp.writeBytes(bytes)
+            tmp.renameTo(File(folder(context), name)).also { if (!it) tmp.delete() }
+        }.getOrDefault(false)
+    }
 
     /** Whether the picture or font called [name] is still there. */
     fun has(context: Context, name: String): Boolean = file(context, name) != null
@@ -129,13 +152,27 @@ object ThemeFiles {
 
     @Composable
     fun picture(name: String): ImageBitmap? {
-        val image by produceState(pictures[name], name) {
+        val image by produceState(pictures[name], name, arrived) {
             if (value == null || pictures[name] == null) {
                 value = withContext(Dispatchers.IO) {
                     runCatching { file(Browser.app, name)?.let { BitmapFactory.decodeFile(it.path) }?.asImageBitmap() }.getOrNull()
                 }?.also { pictures[name] = it }
             } else {
                 value = pictures[name]
+            }
+        }
+        return image
+    }
+
+    /** The same for a small picture of a theme: a page full of them mustn't fill the memory. */
+    @Composable
+    fun smallPicture(name: String): ImageBitmap? {
+        val image by produceState<ImageBitmap?>(null, name, arrived) {
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val f = file(Browser.app, name) ?: return@runCatching null
+                    BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap()
+                }.getOrNull()
             }
         }
         return image

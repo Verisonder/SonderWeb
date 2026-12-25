@@ -1,0 +1,346 @@
+package com.verisonder.sonderweb.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.verisonder.sonderweb.browser.Browser
+import com.verisonder.sonderweb.core.StartArt
+import com.verisonder.sonderweb.core.ThemeFont
+import com.verisonder.sonderweb.core.ThemeSpec
+import com.verisonder.sonderweb.data.AppTheme
+import com.verisonder.sonderweb.data.Community
+import com.verisonder.sonderweb.data.SharedTheme
+import java.util.Locale
+
+/** How many shared themes show at first, and with each "Show more". */
+private const val PAGE = 12
+
+/** One theme on the Community page: its picture, name, maker, stars and a few words. */
+@Composable
+internal fun ThemeEntry(ui: UiState, t: ThemeSpec?, by: String, about: String, modifier: Modifier, shared: SharedTheme? = null, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val on = if (t == null) AppTheme.parts.isEmpty() else AppTheme.themes.any { it.id == t.id && it.author == t.author }
+    val shape = RoundedCornerShape(20.dp)
+    if (shared != null) LaunchedEffect(shared.n) { Community.picture(shared.theme) }
+    Column(modifier) {
+        Box(Modifier.fillMaxWidth().clip(shape).border(if (on) 3.dp else 1.dp, if (on) p.accentInk else p.line, shape)) {
+            ThemePicture(ui, t, Modifier.fillMaxWidth().padding(if (on) 3.dp else 1.dp).clip(RoundedCornerShape(18.dp)))
+            if (on) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(12.dp).size(28.dp).clip(CircleShape).background(p.accent),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Outlined.Check, "In use", tint = p.onAccent, modifier = Modifier.size(18.dp)) }
+            }
+            Box(Modifier.matchParentSize().clickable(onClick = onClick))
+        }
+        Text(
+            t?.name ?: "SonderWeb",
+            color = p.text,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 4.dp, top = 10.dp),
+        )
+        Text(by, color = p.faint, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, top = 1.dp))
+        if (shared != null) Average(shared, Modifier.padding(start = 3.dp, top = 4.dp))
+        if (about.isNotEmpty()) {
+            Text(
+                about,
+                color = p.mute,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 5.dp),
+            )
+        }
+    }
+}
+
+/** A star, the average and how many people it's from. */
+@Composable
+private fun Average(t: SharedTheme, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Filled.Star, null, tint = if (t.votes > 0) p.accentInk else p.line, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(
+            if (t.votes == 0) "No ratings yet" else String.format(Locale.US, "%.1f", t.stars) + " (${t.votes})",
+            color = p.mute,
+            fontSize = 13.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+/** On the Community page, under our own: the themes people shared. */
+@Composable
+internal fun SharedThemes(ui: UiState, onPick: (SharedTheme) -> Unit) {
+    if (!Community.open) return
+    val p = LocalPalette.current
+    LaunchedEffect(Unit) { Community.load() }
+    var newest by remember { mutableStateOf(false) }
+    var most by remember { mutableIntStateOf(PAGE) }
+    var signingIn by remember { mutableStateOf(false) }
+    val all = Community.themes
+    val list = remember(all, newest) {
+        val seen = all.filter { !it.hidden }
+        if (newest) seen.sortedByDescending { it.n } else seen.sortedWith(compareByDescending<SharedTheme> { it.rank }.thenByDescending { it.n })
+    }
+
+    Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { GroupTitle("Community") }
+        if (list.size > 1) Segmented(listOf("Top", "New"), if (newest) 1 else 0, p.accent) { newest = it == 1 }
+    }
+    Community.sent.forEach { s ->
+        Row(
+            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).fillMaxWidth().settingsCard(18.dp).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                Text(s.name, color = p.text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(s.why?.let { "Not published. $it." } ?: "Being checked, a few minutes", color = p.faint, fontSize = 13.sp, lineHeight = 18.sp)
+            }
+            if (s.why != null) Word("OK", p.accentInk) { Community.forget(s) }
+        }
+    }
+    if (Community.isOwner) {
+        val reported = all.filter { it.hidden }
+        if (reported.isNotEmpty()) {
+            Text("Reported", color = p.danger, fontSize = 15.sp, modifier = Modifier.padding(start = 24.dp, bottom = 12.dp))
+            Grid(ui, reported, onPick)
+        }
+    }
+    Grid(ui, list.take(most), onPick)
+    if (list.size > most) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Word("Show more", p.accentInk) { most += PAGE } }
+    }
+    when {
+        all.isEmpty() && Community.loading -> Hint("Loading…")
+        Community.failed -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Hint("The latest themes couldn't be loaded.") }
+            Word("Try again", p.accentInk) { Community.load(force = true) }
+            Spacer(Modifier.width(12.dp))
+        }
+        list.isEmpty() -> Hint("Nothing here yet. Share one from Make your own.")
+    }
+    if (Community.isOwner && Community.banned.isNotEmpty()) {
+        GroupTitle("Banned")
+        Community.banned.forEach { name ->
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(name, color = p.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Word("Unban", p.accentInk) { Community.unban(name) }
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        val me = Community.me
+        Text(if (me == null) "Rate and share with a GitHub account" else "GitHub: $me", color = p.faint, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        if (me == null) Word("Sign in", p.accentInk) { signingIn = true } else Word("Sign out", p.mute) { Community.signOut() }
+    }
+    if (signingIn) SignIn(ui, { signingIn = false }) { }
+}
+
+@Composable
+private fun Grid(ui: UiState, list: List<SharedTheme>, onPick: (SharedTheme) -> Unit) {
+    list.chunked(2).forEach { line ->
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            line.forEach { t -> ThemeEntry(ui, t.theme, "by " + t.by, t.theme.about, Modifier.weight(1f), t) { onPick(t) } }
+            if (line.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun Word(label: String, color: Color, onClick: () -> Unit) {
+    Text(
+        label,
+        color = color,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+    )
+}
+
+/** On a shared theme's sheet: its stars, yours to give, and what else you can do with it. */
+@Composable
+internal fun SharedActions(ui: UiState, t: SharedTheme, onDone: () -> Unit) {
+    val p = LocalPalette.current
+    val yours = t.by.equals(Community.me, ignoreCase = true)
+    // What waits for you to sign in, and what asks once more: its question, button and action.
+    var after by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var sure by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
+    val signed: (() -> Unit) -> Unit = { if (Community.me != null) it() else after = it }
+
+    Average(t, Modifier.padding(top = 10.dp))
+    if (!yours) {
+        val given = Community.mine[t.n] ?: 0
+        Row(Modifier.padding(top = 6.dp).offset(x = (-8).dp)) {
+            (1..5).forEach { i ->
+                Box(Modifier.size(46.dp).clip(CircleShape).clickable { signed { Community.rate(t, i) } }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Star, if (i == 1) "1 star" else "$i stars", tint = if (i <= given) p.accentInk else p.line, modifier = Modifier.size(32.dp))
+                }
+            }
+        }
+    }
+    Row(Modifier.padding(top = 2.dp).offset(x = (-12).dp)) {
+        if (!yours && !Community.isOwner) {
+            Word("Report", p.mute) { sure = Triple("Report ${t.theme.name}?", "Report") { signed { Community.report(t) } } }
+        }
+        if (yours || Community.isOwner) {
+            Word("Remove", p.danger) { sure = Triple("Remove ${t.theme.name} for everyone?", "Remove") { Community.remove(t); onDone() } }
+        }
+        if (Community.isOwner) {
+            if (!yours) Word("Ban ${t.by}", p.danger) { sure = Triple("Ban ${t.by}? All their themes and ratings go too.", "Ban") { Community.ban(t); onDone() } }
+            if (t.hidden) Word("Keep", p.accentInk) { Community.keep(t); onDone() }
+        }
+    }
+
+    sure?.let { (question, button, action) ->
+        AlertDialog(
+            onDismissRequest = { sure = null },
+            containerColor = p.card,
+            title = { Text(question, color = p.text, fontSize = 20.sp, lineHeight = 26.sp) },
+            confirmButton = { TextButton({ sure = null; action() }) { Text(button, color = p.danger) } },
+            dismissButton = { TextButton({ sure = null }) { Text("Cancel", color = p.text) } },
+        )
+    }
+    after?.let { then -> SignIn(ui, { after = null }, then) }
+}
+
+/** Signing in to GitHub: a code to type on its own page, so no password ever comes by here. */
+@Composable
+internal fun SignIn(ui: UiState, onDone: () -> Unit, then: () -> Unit) {
+    val p = LocalPalette.current
+    LaunchedEffect(Unit) { Community.signIn(then) }
+    val code = Community.code
+    // It worked, or it's over.
+    var had by remember { mutableStateOf(false) }
+    val waiting = Community.waiting
+    LaunchedEffect(waiting) { if (waiting) had = true else if (had) onDone() }
+    AlertDialog(
+        onDismissRequest = {
+            Community.stopSigningIn()
+            onDone()
+        },
+        containerColor = p.card,
+        title = { Text("Sign in to GitHub", color = p.text) },
+        text = {
+            Column {
+                Text("Type this code on GitHub's page. SonderWeb can only write on the themes page there.", color = p.mute, fontSize = 15.sp, lineHeight = 21.sp)
+                Text(
+                    code ?: "…",
+                    color = p.text,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 2.sp,
+                    fontFamily = InterFonts,
+                    maxLines = 1,
+                    modifier = Modifier.padding(top = 16.dp).align(Alignment.CenterHorizontally),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton({
+                code?.let {
+                    val cm = Browser.app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("Code", it))
+                    // (It goes on waiting for GitHub's answer after this is closed.)
+                    onDone()
+                    ui.panel = Panel.None
+                    Browser.newTab("https://github.com/login/device", isPrivate = false)
+                }
+            }, enabled = code != null) { Text("Copy and open", color = if (code != null) p.accent else p.faint) }
+        },
+        dismissButton = {
+            TextButton({
+                Community.stopSigningIn()
+                onDone()
+            }) { Text("Cancel", color = p.text) }
+        },
+    )
+}
+
+/** Asked before a theme of yours goes to everyone. */
+@Composable
+internal fun ShareTheme(ui: UiState, t: ThemeSpec, onDone: () -> Unit) {
+    val p = LocalPalette.current
+    var about by remember { mutableStateOf(t.about.take(Community.MOST_WORDS)) }
+    var signingIn by remember { mutableStateOf(false) }
+    val send = { Community.send(t.copy(about = about.trim())) { Browser.host?.toast("Sent. It's in Community themes in a few minutes") } }
+    if (signingIn) {
+        SignIn(ui, onDone, send)
+        return
+    }
+    AlertDialog(
+        onDismissRequest = onDone,
+        containerColor = p.card,
+        title = { Text("Share ${t.name}?", color = p.text) },
+        text = {
+            Column {
+                Text(
+                    listOfNotNull(
+                        "Everyone can see and use it, with your GitHub name on it.",
+                        "Your picture goes with it.".takeIf { t.start.art == StartArt.PICTURE },
+                        "Your font doesn't: others see Inter.".takeIf { t.font == ThemeFont.OWN },
+                    ).joinToString(" "),
+                    color = p.mute,
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                )
+                Spacer(Modifier.height(14.dp))
+                SettingsField(about, "Description (optional)", lines = 4) { about = it.replace('\n', ' ').take(Community.MOST_WORDS) }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                if (Community.me == null) {
+                    signingIn = true
+                } else {
+                    send()
+                    onDone()
+                }
+            }) { Text("Share", color = p.accent) }
+        },
+        dismissButton = { TextButton(onDone) { Text("Cancel", color = p.text) } },
+    )
+}

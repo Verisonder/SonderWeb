@@ -80,6 +80,8 @@ import com.verisonder.sonderweb.core.SonderThemes
 import com.verisonder.sonderweb.core.ThemePart
 import com.verisonder.sonderweb.core.ThemeSpec
 import com.verisonder.sonderweb.data.AppTheme
+import com.verisonder.sonderweb.data.Community
+import com.verisonder.sonderweb.data.SharedTheme
 import kotlinx.coroutines.launch
 
 /** The size, in dp, of the phone a small picture of a theme shows. */
@@ -116,7 +118,7 @@ private fun inUse(): String {
 }
 
 /** Who made it; without a name it's one of yours. */
-internal fun byLine(t: ThemeSpec?): String = "by " + (t?.author ?: SonderThemes.AUTHOR).ifEmpty { "you" }
+internal fun byLine(t: ThemeSpec?): String = "by " + (t?.let { Community.maker(it) } ?: t?.author ?: SonderThemes.AUTHOR).ifEmpty { "you" }
 
 /** The parts [t] can give (null: the ones to give back to SonderWeb's own look). */
 internal fun offered(t: ThemeSpec?): List<ThemePart> = ThemePart.entries.filter { part ->
@@ -157,7 +159,7 @@ private fun about(part: ThemePart, t: ThemeSpec?): String? = when (part) {
 /** Asked before a theme goes on: all of it, or only the parts you tick. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ThemeSheet(ui: UiState, theme: ThemeSpec?, onDone: () -> Unit) {
+internal fun ThemeSheet(ui: UiState, theme: ThemeSpec?, shared: SharedTheme? = null, onDone: () -> Unit) {
     val p = LocalPalette.current
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -188,6 +190,7 @@ internal fun ThemeSheet(ui: UiState, theme: ThemeSpec?, onDone: () -> Unit) {
             if (theme != null && theme.about.isNotEmpty()) {
                 Text(theme.about, color = p.text, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 10.dp))
             }
+            if (shared != null) SharedActions(ui, shared) { scope.launch { state.hide() }.invokeOnCompletion { onDone() } }
             AnimatedVisibility(choosing, modifier = Modifier.weight(1f, fill = false)) {
                 Column(Modifier.padding(top = 14.dp).verticalScroll(rememberScrollState())) {
                     list.forEach { part ->
@@ -415,6 +418,9 @@ internal fun ThemesPage(ui: UiState) {
     // The one you tapped; [null] inside is SonderWeb's own look.
     var asking by remember { mutableStateOf<List<ThemeSpec?>>(emptyList()) }
     asking.forEach { ThemeSheet(ui, it) { asking = emptyList() } }
+    // By its number, so its stars stay up to date while you look at it.
+    var shared by remember { mutableStateOf<SharedTheme?>(null) }
+    shared?.let { s -> ThemeSheet(ui, s.theme, Community.themes.firstOrNull { it.n == s.n } ?: s) { shared = null } }
     GroupTitle("Official")
     (listOf<ThemeSpec?>(null) + SonderThemes.all).chunked(2).forEach { line ->
         Row(
@@ -422,50 +428,14 @@ internal fun ThemesPage(ui: UiState) {
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             line.forEach { t ->
-                val on = if (t == null) AppTheme.parts.isEmpty() else AppTheme.themes.any { it.id == t.id && it.author == t.author }
-                val shape = RoundedCornerShape(20.dp)
-                Column(Modifier.weight(1f)) {
-                    Box(Modifier.fillMaxWidth().clip(shape).border(if (on) 3.dp else 1.dp, if (on) p.accentInk else p.line, shape)) {
-                        ThemePicture(ui, t, Modifier.fillMaxWidth().padding(if (on) 3.dp else 1.dp).clip(RoundedCornerShape(18.dp)))
-                        if (on) {
-                            Box(
-                                Modifier.align(Alignment.TopEnd).padding(12.dp).size(28.dp).clip(CircleShape).background(p.accent),
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(Icons.Outlined.Check, "In use", tint = p.onAccent, modifier = Modifier.size(18.dp)) }
-                        }
-                        Box(Modifier.matchParentSize().clickable { if (t != null || AppTheme.parts.isNotEmpty()) asking = listOf(t) })
-                    }
-                    Text(
-                        t?.name ?: "SonderWeb",
-                        color = p.text,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 4.dp, top = 10.dp),
-                    )
-                    Text(
-                        "by " + (t?.author ?: SonderThemes.AUTHOR),
-                        color = p.faint,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 4.dp, top = 1.dp),
-                    )
-                    Text(
-                        t?.about ?: "The browser's own look.",
-                        color = p.mute,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 5.dp),
-                    )
+                ThemeEntry(ui, t, "by " + (t?.author ?: SonderThemes.AUTHOR), t?.about ?: "The browser's own look.", Modifier.weight(1f)) {
+                    if (t != null || AppTheme.parts.isNotEmpty()) asking = listOf(t)
                 }
             }
             if (line.size == 1) Spacer(Modifier.weight(1f))
         }
     }
+    SharedThemes(ui) { shared = it }
     Hint("Private tabs always keep their own look.")
 }
 

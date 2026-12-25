@@ -201,7 +201,7 @@ internal fun ThemeStart(ui: UiState, tab: Tab?, look: ThemeSpec, bar: ThemeSpec?
                 // The page's colour over it, so the clock and names can be read.
                 Box(Modifier.fillMaxSize().background(p.bg.copy(alpha = prefs.themeVeil.coerceIn(0, 80) / 100f)))
             }
-        } else ThemeArt(look, Modifier.fillMaxSize(), sun = true, moves = !still && ui.panel == Panel.None, finger = finger)
+        } else ThemeArt(look, Modifier.fillMaxSize(), sun = true, moves = !still && ui.panel == Panel.None, finger = finger, small = small)
         val room = (maxHeight - top - bottom).coerceAtLeast(0.dp)
         Column(
             Modifier
@@ -519,14 +519,14 @@ private fun Dots(color: Color, lit: Color, finger: Finger?, modifier: Modifier) 
 /** The theme's drawing behind the start page. [sun]: with the disc over the waves. [moves]: the
  *  big disc drifts a little. */
 @Composable
-internal fun ThemeArt(look: ThemeSpec, modifier: Modifier, sun: Boolean, moves: Boolean = false, finger: Finger? = null) {
+internal fun ThemeArt(look: ThemeSpec, modifier: Modifier, sun: Boolean, moves: Boolean = false, finger: Finger? = null, small: Boolean = false) {
     val art = look.start.art
     if (art == StartArt.NONE) return
     val p = LocalPalette.current
     if (art == StartArt.PICTURE) {
         // Only on the start page: the menu and Settings are all text.
         if (!sun) return
-        val picture = ThemeFiles.picture(look.start.picture) ?: return
+        val picture = (if (small) ThemeFiles.smallPicture(look.start.picture) else ThemeFiles.picture(look.start.picture)) ?: return
         Box(modifier) {
             Image(picture, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             // A little of the page's colour over it, so the clock and names can be read.
