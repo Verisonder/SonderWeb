@@ -729,7 +729,7 @@ internal fun MyThemesPage(ui: UiState, onOptions: () -> Unit) {
     }
     Spacer(Modifier.height(12.dp))
     Group {
-        NavRow(Icons.Outlined.Settings, "Browser options", "App icon, accent colour, sizes, status bar", first = true, last = true, onClick = onOptions)
+        NavRow(Icons.Outlined.Settings, "Browser options", if (com.verisonder.sonderweb.data.AppTheme.of(com.verisonder.sonderweb.core.ThemePart.COLORS) == null) "App icon, accent colour, sizes, status bar" else "App icon, sizes, status bar", first = true, last = true, onClick = onOptions)
     }
 
     deleting?.let { t ->

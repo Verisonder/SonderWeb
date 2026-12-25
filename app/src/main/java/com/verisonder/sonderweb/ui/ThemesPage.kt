@@ -460,36 +460,6 @@ internal fun ThemesPage(ui: UiState) {
     Hint("Private tabs always keep their own look.")
 }
 
-/** On Make your own while a theme is on: why some choices don't show, and the way back. */
-@Composable
-internal fun ThemeInTheWay(ui: UiState) {
-    if (AppTheme.parts.isEmpty()) return
-    val p = LocalPalette.current
-    Row(
-        Modifier
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp)
-            .fillMaxWidth()
-            .settingsCard(18.dp)
-            .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            inUse() + " is on. The parts it covers are used instead of the choices here.",
-            color = p.text,
-            fontSize = 14.sp,
-            lineHeight = 19.sp,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            "Turn off",
-            color = p.accentInk,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { turnOff(ui) }.padding(horizontal = 12.dp, vertical = 10.dp),
-        )
-    }
-}
-
 /** The accent for text and thin lines on [Palette.bg] and [Palette.field]: a theme's accent can be
  *  too close to them to read, then it's the text's own colour. */
 internal val Palette.accentInk: androidx.compose.ui.graphics.Color

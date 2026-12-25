@@ -1,6 +1,8 @@
 package com.verisonder.sonderweb.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -373,8 +375,16 @@ private fun MainPage(
 
     if (query.isNotBlank()) {
         val q = query.trim().lowercase()
-        // What a theme's start page doesn't have isn't on its settings page either.
-        val gone = if (AppTheme.of(ThemePart.START) == null) emptySet() else ownStartOnly
+        // What a theme doesn't have, or has its own of, isn't in Settings while it's on.
+        val gone = buildSet<String> {
+            if (AppTheme.of(ThemePart.START) != null) addAll(ownStartOnly)
+            if (AppTheme.of(ThemePart.COLORS) != null) addAll(listOf("Accent colour", "Pure black"))
+            if (AppTheme.of(ThemePart.FONT) != null) add("Font")
+            AppTheme.of(ThemePart.BAR)?.let {
+                addAll(listOf("Address bar position", "Floating address bar", "Button size", "Button position"))
+                if (!it.mainStrip.hideOnScroll) add("Hide address bar")
+            }
+        }
         val hits = index.filter { (name, pg) -> name !in gone && (name.lowercase().contains(q) || pg.title.lowercase().contains(q)) }
         GroupTitle("Results")
         if (hits.isEmpty()) {
@@ -664,11 +674,14 @@ private fun SearchPage() {
     }
 }
 
-/** Settings › Appearance › Make your own: SonderWeb's own look, set the way you like. */
+/** Settings › Appearance › Make your own: SonderWeb's own look, set the way you like. What the
+ *  theme in use has its own of isn't here; it's back when the theme is off. */
 @Composable
 private fun OptionsPage(ui: UiState) {
     val p = LocalPalette.current
-    ThemeInTheWay(ui)
+    val ownColors = AppTheme.of(ThemePart.COLORS) == null
+    val ownFont = AppTheme.of(ThemePart.FONT) == null
+    val bar = AppTheme.of(ThemePart.BAR)
     val prefs = Browser.prefs
     val theme = prefs.theme
     var pureBlack by remember { mutableStateOf(prefs.pureBlack) }
@@ -684,8 +697,8 @@ private fun OptionsPage(ui: UiState) {
     }
 
     // (Light or dark itself is on the Appearance page.) Not for always light: there's nothing dark to make black.
-    if (theme != 1) GroupTitle("Dark")
-    if (theme != 1) Group {
+    if (ownColors && theme != 1) GroupTitle("Dark")
+    if (ownColors && theme != 1) Group {
         Toggle(
             "Pure black",
             "Whenever SonderWeb is dark (also by the phone's dark mode): black instead of grey, black pixels stay off (OLED).",
@@ -697,10 +710,10 @@ private fun OptionsPage(ui: UiState) {
         }
     }
 
-    AccentSettings()
+    if (ownColors) AccentSettings()
 
-    GroupTitle("Font")
-    Group {
+    if (ownFont) GroupTitle("Font")
+    if (ownFont) Group {
         var phoneFont by remember { mutableStateOf(prefs.phoneFont) }
         Choice("Inter", !phoneFont, "SonderWeb's own font, the same on every phone") {
             phoneFont = false
@@ -731,8 +744,10 @@ private fun OptionsPage(ui: UiState) {
     }
     Hint("Your home screen may take a moment to show the new icon.")
 
-    GroupTitle("Address bar")
-    Group {
+    // A theme's bar that never hides leaves nothing to choose here.
+    val hides = bar == null || bar.mainStrip.hideOnScroll
+    if (hides) GroupTitle("Address bar")
+    if (bar == null) Group {
         Row(
             Modifier.fillMaxWidth().background(p.field).heightIn(min = 56.dp).padding(horizontal = 18.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -756,12 +771,13 @@ private fun OptionsPage(ui: UiState) {
             }
         }
     }
-    Spacer(Modifier.height(12.dp))
-    Group {
-        Choice("Shrink to a small button", barHide == 2, "Tap it, or scroll to the top of the page, to bring the bar back") {
+    if (bar == null) Spacer(Modifier.height(12.dp))
+    if (hides) Group {
+        // (A theme's bar slides away instead.)
+        if (bar == null) Choice("Shrink to a small button", barHide == 2, "Tap it, or scroll to the top of the page, to bring the bar back") {
             barHide = 2; prefs.barHide = 2; changed()
         }
-        Choice("Slide away while scrolling", barHide == 1, "Scroll up to bring it back. Swipe it down or sideways to keep it hidden until you tap it") {
+        Choice("Slide away while scrolling", if (bar == null) barHide == 1 else barHide != 0, "Scroll up to bring it back. Swipe it down or sideways to keep it hidden until you tap it") {
             barHide = 1; prefs.barHide = 1; changed()
         }
         Choice("Always shown", barHide == 0) { barHide = 0; prefs.barHide = 0; changed() }
@@ -770,8 +786,8 @@ private fun OptionsPage(ui: UiState) {
     GroupTitle("Size")
     Group { BarSizes(ui) }
 
-    GroupTitle("Advanced")
-    Group { ButtonPlace(ui) }
+    if (bar == null) GroupTitle("Advanced")
+    if (bar == null) Group { ButtonPlace(ui) }
 
     GroupTitle("Screen")
     Group {
@@ -814,8 +830,20 @@ private fun BarSizes(ui: UiState) {
             Text("Address bar", color = p.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
             Text("${bar.roundToInt()}%", color = p.faint, fontSize = 14.sp)
         }
-        Box(Modifier.fillMaxWidth().height(84.dp), contentAlignment = Alignment.Center) {
-            Scaled(bar / 100f) { BarPreview() }
+        val look = AppTheme.of(ThemePart.BAR)
+        if (look == null) {
+            Box(Modifier.fillMaxWidth().height(84.dp), contentAlignment = Alignment.Center) {
+                Scaled(bar / 100f) { BarPreview() }
+            }
+        } else {
+            val colors = AppTheme.of(ThemePart.COLORS)
+            Box(Modifier.fillMaxWidth().heightIn(min = 84.dp).consumeWindowInsets(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
+                CompositionLocalProvider(LocalPalette provides (if (colors != null) paletteOf(colors) else p)) {
+                    Scaled(bar / 100f) { ThemeStrip(ui, null, look, look.mainStrip) }
+                }
+                // Nothing in the picture reacts.
+                Box(Modifier.matchParentSize().clickable(interactionSource = null, indication = null) { })
+            }
         }
         Slider(
             value = bar,
@@ -829,7 +857,8 @@ private fun BarSizes(ui: UiState) {
             colors = colors,
         )
     }
-    Column(Modifier.fillMaxWidth().background(p.field).padding(horizontal = 18.dp, vertical = 14.dp)) {
+    // (A theme's bar has no small button.)
+    if (AppTheme.of(ThemePart.BAR) == null) Column(Modifier.fillMaxWidth().background(p.field).padding(horizontal = 18.dp, vertical = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Small button", color = p.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
             Text("${button.roundToInt()} dp", color = p.faint, fontSize = 14.sp)
