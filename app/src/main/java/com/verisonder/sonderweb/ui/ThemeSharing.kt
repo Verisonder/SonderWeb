@@ -182,7 +182,7 @@ internal fun SharedThemes(ui: UiState, onMaker: (String) -> Unit, onPick: (Share
             Word("Try again", p.accentInk) { Community.load(force = true) }
             Spacer(Modifier.width(12.dp))
         }
-        list.isEmpty() -> Hint("Nothing here yet. Share one from Make your own.")
+        list.isEmpty() && Community.sent.isEmpty() -> Hint("Nothing here yet. Share one from Make your own.")
     }
     if (Community.isOwner && Community.banned.isNotEmpty()) {
         GroupTitle("Banned")
