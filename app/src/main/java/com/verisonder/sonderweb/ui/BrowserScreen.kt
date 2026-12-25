@@ -231,11 +231,18 @@ fun BrowserScreen(activity: MainActivity) {
         activity.onStartPage = tab?.isBlank == true && ui.panel == Panel.None
         activity.applySystemBars()
     }
+    // A theme whose dock and address fold into a round button in the corner (Sidecar): that works
+    // everywhere, on the start page too, until you tap the button.
+    val folds = look?.folds == true
+    LaunchedEffect(folds) {
+        Bar.folds = folds
+        if (!folds && Bar.down && hideMode != Bar.SLIDE) Bar.expand()
+    }
     val pinned = ui.editing || ui.menu || ui.finding || tab == null || activity.fullView ||
-        hideMode == Bar.ALWAYS || (hideMode == Bar.SLIDE && tab.isBlank)
+        (!(folds && Bar.down) && (hideMode == Bar.ALWAYS || (hideMode == Bar.SLIDE && tab.isBlank)))
     val collapsed = Bar.hidden && !pinned
     // Bar swiped down: the phone's gesture bar hides with it (not over the start page or a panel).
-    val hideNavigation = Bar.down && collapsed && !startPage && ui.panel == Panel.None
+    val hideNavigation = Bar.down && collapsed && tab?.isBlank != true && ui.panel == Panel.None
     SideEffect { activity.hideNavigation = hideNavigation }
     // The animated values are read only while laying out and drawing (never while composing),
     // so each frame of the bar's movement just moves pixels instead of rebuilding the screen.
@@ -245,6 +252,19 @@ fun BrowserScreen(activity: MainActivity) {
         animationSpec = if (hideMode == Bar.BUTTON) spring(dampingRatio = 1f, stiffness = 380f) else spring(dampingRatio = 0.9f, stiffness = 500f),
         label = "bar",
     )
+    // Folding: 0 = the dock and the address, 1 = the round button. Scrolling still slides them away.
+    val foldState = animateFloatAsState(
+        targetValue = if (folds && collapsed && Bar.down) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+        label = "fold",
+    )
+    val slideState = animateFloatAsState(
+        targetValue = if (collapsed && !(folds && Bar.down)) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+        label = "slide",
+    )
+    val folded by remember { androidx.compose.runtime.derivedStateOf { foldState.value > 0.98f } }
+    val folding by remember { androidx.compose.runtime.derivedStateOf { foldState.value > 0.02f } }
     // 0 = full bar, 1 = small button (button mode only).
     val morphState = animateFloatAsState(
         targetValue = if (collapsed && hideMode == Bar.BUTTON) 1f else 0f,
@@ -501,7 +521,7 @@ fun BrowserScreen(activity: MainActivity) {
                 // A theme's other strips: along the opposite edge, or a dock on a side.
                 if (look != null) {
                     AnimatedVisibility(
-                        visible = !activity.fullView && !ui.editing && !ui.finding && !ui.sheetShown,
+                        visible = !activity.fullView && !ui.editing && !ui.finding && !ui.sheetShown && !folded,
                         enter = fadeIn(tween(180)),
                         exit = fadeOut(tween(120)),
                         modifier = Modifier.fillMaxSize(),
@@ -514,7 +534,8 @@ fun BrowserScreen(activity: MainActivity) {
                                     look,
                                     // A dock stands on whatever is at the bottom.
                                     bottomPx = if (barTop) maxOf(otherPx, safeBottom) else maxOf(barPx, safeBottom),
-                                    away = away,
+                                    away = if (folds) ({ slideState.value }) else away,
+                                    fold = { foldState.value },
                                 ) { otherMeasured = it }
                             }
                         }
@@ -526,7 +547,19 @@ fun BrowserScreen(activity: MainActivity) {
                     exit = fadeOut(tween(120)),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    Box(Modifier.fillMaxSize()) { BarArea(ui, tab, barTop, hideMode, look, { morphState.value }, { barOffsetState.value }) { barMeasured = it } }
+                    Box(Modifier.fillMaxSize()) { BarArea(
+                            ui, tab, barTop, hideMode, look,
+                            { morphState.value },
+                            if (folds) ({ slideState.value * barPx }) else ({ barOffsetState.value }),
+                            { foldState.value },
+                            folded,
+                        ) { barMeasured = it }
+                        if (look != null && folds && folding) {
+                            Scaled(remember(ui.themeVersion) { Browser.prefs.barSize / 100f }) {
+                                FoldedButton(look, tab, { foldState.value }) { Bar.expand() }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -692,6 +725,8 @@ private fun BoxScope.BarArea(
     look: ThemeSpec?,
     morph: () -> Float,
     barOffset: () -> Float,
+    fold: () -> Float,
+    folded: Boolean,
     onBarSize: (Int) -> Unit,
 ) {
     val barScale = remember(ui.themeVersion) { Browser.prefs.barSize / 100f }
@@ -760,21 +795,28 @@ private fun BoxScope.BarArea(
         // Bottom bar, slide mode: swipe it down and it stays down until you tap its handle.
         // Not on the start page, where the bar always stays (a theme's bar is there too).
         val onStart = tab?.isBlank == true
-        val canPutDown = !barTop && hideMode == Bar.SLIDE && !ui.editing && !ui.finding && !onStart
+        val folds = look?.folds == true
+        val canPutDown = !barTop && (folds || (hideMode == Bar.SLIDE && !onStart)) && !ui.editing && !ui.finding
         // Settings › Tabs › Swipe up for tabs: up opens the tab list (down still puts it away).
         val swipeTabs = !barTop && !ui.editing && !ui.finding && remember(ui.themeVersion, ui.panel) { Browser.prefs.swipeUpTabs }
         val pull = remember { androidx.compose.animation.core.Animatable(0f) }
         // A theme's address pill sits beside its dock, and only takes the touches on itself.
         val spot = if (look != null) look.stripSpot(look.mainStrip) else if (barTop) Alignment.TopCenter else Alignment.BottomCenter
-        Box(
+        val foldLeft = look != null && folds && look.strips.any { it.edge == Edge.LEFT }
+        // Folded, it's gone altogether, so it doesn't take the page's touches.
+        if (!folded) Box(
             Modifier
                 .align(spot)
                 .onSizeChanged { onBarSize(it.height) }
-                .graphicsLayer { translationY = if (barTop) -barOffset() else barOffset() + pull.value },
+                .graphicsLayer {
+                    translationY = if (barTop) -barOffset() else barOffset() + pull.value
+                    if (folds) foldInto(fold(), foldLeft, wide = true)
+                },
         ) {
             SwipeDownToHide(
                 canPutDown,
                 pull,
+                downOnly = folds,
                 onSwipeUp = if (swipeTabs) {
                     {
                         tab?.let { Delegates.capture(it) }
@@ -784,10 +826,14 @@ private fun BoxScope.BarArea(
                     null
                 },
             ) {
-                SwipeToCompact(!ui.editing && !ui.finding && hideMode != Bar.ALWAYS && !onStart) { Scaled(barScale) { AddressBar(ui, tab, barTop, look) } }
+                SwipeToCompact(
+                    !ui.editing && !ui.finding && (folds || (hideMode != Bar.ALWAYS && !onStart)),
+                    // Folding: only towards its own side of the screen.
+                    only = if (!folds) 0 else if (foldLeft) -1 else 1,
+                ) { Scaled(barScale) { AddressBar(ui, tab, barTop, look) } }
             }
         }
-        DownHandle(barTop, tab, shown = Bar.down && !onStart)
+        DownHandle(barTop, tab, shown = Bar.down && !onStart && !folds)
     }
 }
 
@@ -800,6 +846,7 @@ private fun SwipeDownToHide(
     enabled: Boolean,
     pull: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
     onSwipeUp: (() -> Unit)? = null,
+    downOnly: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val swipeUp by androidx.compose.runtime.rememberUpdatedState(onSwipeUp)
@@ -808,7 +855,7 @@ private fun SwipeDownToHide(
     val threshold = with(LocalDensity.current) { 40.dp.toPx() }
     val back = spring<Float>(dampingRatio = 0.8f, stiffness = 420f)
     Box(
-        Modifier.pointerInput(enabled, onSwipeUp != null) {
+        Modifier.pointerInput(enabled, onSwipeUp != null, downOnly) {
             if (!enabled && onSwipeUp == null) return@pointerInput
             detectVerticalDragGestures(
                 onDragEnd = {
@@ -816,7 +863,7 @@ private fun SwipeDownToHide(
                     if (up != null && pull.value < -threshold) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         up()
-                    } else if (enabled && (pull.value > threshold || pull.value < -threshold)) {
+                    } else if (enabled && (pull.value > threshold || (!downOnly && pull.value < -threshold))) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         Bar.putDown()
                     }
@@ -1058,7 +1105,7 @@ private fun BoxScope.DraggableBarButton(
 
 /** Swipe the bar left or right to put it away; it follows your finger and springs back if you don't go far. */
 @Composable
-private fun SwipeToCompact(enabled: Boolean, content: @Composable () -> Unit) {
+private fun SwipeToCompact(enabled: Boolean, only: Int = 0, content: @Composable () -> Unit) {
     val dx = remember { androidx.compose.animation.core.Animatable(0f) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -1071,11 +1118,11 @@ private fun SwipeToCompact(enabled: Boolean, content: @Composable () -> Unit) {
                 translationX = dx.value
                 alpha = 1f - (kotlin.math.abs(dx.value) / (threshold * 4f)).coerceIn(0f, 0.35f)
             }
-            .pointerInput(enabled) {
+            .pointerInput(enabled, only) {
                 if (!enabled) return@pointerInput
                 detectHorizontalDragGestures(
                     onDragEnd = {
-                        if (kotlin.math.abs(dx.value) > threshold) {
+                        if (if (only == 0) kotlin.math.abs(dx.value) > threshold else dx.value * only > threshold * 0.6f) {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             Bar.compact()
                         }

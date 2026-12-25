@@ -3,6 +3,8 @@ package com.verisonder.sonderweb.ui
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -12,6 +14,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -49,11 +52,15 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -63,17 +70,25 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.verisonder.sonderweb.R
+import com.verisonder.sonderweb.browser.Bar
 import com.verisonder.sonderweb.browser.Browser
 import com.verisonder.sonderweb.browser.Delegates
 import com.verisonder.sonderweb.browser.Tab
@@ -89,6 +104,7 @@ import com.verisonder.sonderweb.core.ThemeFont
 import com.verisonder.sonderweb.core.ThemeIcons
 import com.verisonder.sonderweb.core.ThemeSpec
 import com.verisonder.sonderweb.core.UrlText
+import kotlinx.coroutines.launch
 
 /** The colours around the strips, for what opens from them. */
 private val LocalWhole = androidx.compose.runtime.staticCompositionLocalOf<Palette?> { null }
@@ -138,7 +154,7 @@ internal fun Modifier.surface(s: SurfaceSpec, corner: Dp, color: Color, line: Co
 }
 
 /** Every strip of [look] but the one with the address (that one is the bar itself). [away]: 0 all
- *  there … 1 slid off. [onOther]: the height of the strip along the opposite edge. */
+ *  there … 1 slid off. [fold]: 1 folded into the corner (see [ThemeSpec.folds]). [onOther]: the height of the strip along the opposite edge. */
 @Composable
 fun BoxScope.ThemeStrips(
     ui: UiState,
@@ -146,6 +162,7 @@ fun BoxScope.ThemeStrips(
     look: ThemeSpec,
     bottomPx: Int,
     away: () -> Float,
+    fold: () -> Float = { 0f },
     onOther: (Int) -> Unit,
 ) {
     val main = look.mainStrip
@@ -156,17 +173,23 @@ fun BoxScope.ThemeStrips(
                 Modifier
                     .align(look.stripSpot(s))
                     .onSizeChanged { onOther(it.height) }
-                    .graphicsLayer { translationY = (if (s.edge == Edge.TOP) -1f else 1f) * away() * size.height },
+                    .graphicsLayer { translationY = (if (s.edge == Edge.TOP) -1f else 1f) * maxOf(away(), fold()).coerceIn(0f, 1f) * size.height },
             ) { ThemeStrip(ui, tab, look, s) }
-            else -> Dock(ui, tab, look, s, bottomPx, away)
+            else -> Dock(ui, tab, look, s, bottomPx, away, fold)
         }
     }
 }
 
 /** A dock on a side of the screen, near the bottom where the thumb is. */
 @Composable
-private fun BoxScope.Dock(ui: UiState, tab: Tab?, look: ThemeSpec, s: StripSpec, bottomPx: Int, away: () -> Float) {
+private fun BoxScope.Dock(ui: UiState, tab: Tab?, look: ThemeSpec, s: StripSpec, bottomPx: Int, away: () -> Float, fold: () -> Float) {
     val left = s.edge == Edge.LEFT
+    // On its side the phone can be lower than the dock is tall: only then it scrolls, as scrolling
+    // would take the swipe that folds it.
+    val tall = s.pieces.sumOf { it.size * 56 + 22 } + 150 > LocalConfiguration.current.screenHeightDp
+    val pull = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
     val p = LocalPalette.current.on(s.color)
     val margin = if (s.floating) s.margin.dp else 0.dp
     val bottom = with(LocalDensity.current) { bottomPx.toDp() }
@@ -174,7 +197,11 @@ private fun BoxScope.Dock(ui: UiState, tab: Tab?, look: ThemeSpec, s: StripSpec,
         Column(
             Modifier
                 .align(if (left) Alignment.BottomStart else Alignment.BottomEnd)
-                .graphicsLayer { translationX = if (s.hideOnScroll) (if (left) -1f else 1f) * away() * size.width else 0f }
+                .graphicsLayer {
+                    translationX = pull.value.x + if (s.hideOnScroll) (if (left) -1f else 1f) * away() * size.width else 0f
+                    translationY = pull.value.y
+                    if (look.folds) foldInto(fold(), left, wide = false)
+                }
                 .windowInsetsPadding(WindowInsets.displayCutout)
                 .padding(start = if (left) margin else 0.dp, end = if (left) 0.dp else margin, top = 24.dp, bottom = bottom + 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -184,8 +211,34 @@ private fun BoxScope.Dock(ui: UiState, tab: Tab?, look: ThemeSpec, s: StripSpec,
                     Modifier
                         .width(s.height.dp)
                         .surface(look.surface, s.corner.dp, p.bar, p.line)
-                        // On its side the phone can be lower than the dock is tall.
-                        .verticalScroll(rememberScrollState())
+                        .then(
+                            // Swipe it down, or off its side: it folds into the corner.
+                            if (!look.folds || tall) {
+                                Modifier
+                            } else {
+                                Modifier.pointerInput(left) {
+                                    val enough = 40.dp.toPx()
+                                    detectDragGestures(
+                                        onDragEnd = {
+                                            if (pull.value.y > enough || (if (left) -pull.value.x else pull.value.x) > enough) {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                Bar.putDown()
+                                            }
+                                            scope.launch { pull.animateTo(Offset.Zero, spring(dampingRatio = 0.8f, stiffness = 420f)) }
+                                        },
+                                        onDragCancel = { scope.launch { pull.animateTo(Offset.Zero) } },
+                                    ) { change, by ->
+                                        change.consume()
+                                        // It follows down and outwards, and hardly gives the other way.
+                                        val to = pull.value + by * 0.8f
+                                        val give = 6.dp.toPx()
+                                        val x = if (left) to.x.coerceAtMost(give) else to.x.coerceAtLeast(-give)
+                                        scope.launch { pull.snapTo(Offset(x, to.y.coerceAtLeast(-give))) }
+                                    }
+                                }
+                            },
+                        )
+                        .then(if (tall) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                         .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -193,6 +246,67 @@ private fun BoxScope.Dock(ui: UiState, tab: Tab?, look: ThemeSpec, s: StripSpec,
                     piece.forEach { StripButton(it, ui, tab, look, s, Modifier.size(52.dp)) }
                 }
             }
+        }
+    }
+}
+
+/** Draws a strip [f] of the way folded into its corner: [wide] ones shorten sideways, a dock downwards. */
+internal fun GraphicsLayerScope.foldInto(f: Float, left: Boolean, wide: Boolean) {
+    val m = f.coerceIn(0f, 1f)
+    if (m == 0f) return
+    transformOrigin = TransformOrigin(if (left) 0f else 1f, 1f)
+    // Faded shape by shape, so the shadow isn't cut off on the way.
+    compositingStrategy = CompositingStrategy.ModulateAlpha
+    scaleX = if (wide) 1f - 0.75f * m else 1f - 0.1f * m
+    scaleY = if (wide) 1f - 0.1f * m else 1f - 0.8f * m
+    if (!wide) translationY += 40.dp.toPx() * m
+    alpha = (1f - m * 1.4f).coerceIn(0f, 1f)
+}
+
+/** What the dock and the address fold into: a round button in the corner they met in. Tap it, or
+ *  swipe it up or inwards, and they're back. */
+@Composable
+fun BoxScope.FoldedButton(look: ThemeSpec, tab: Tab?, fold: () -> Float, onOpen: () -> Unit) {
+    val s = look.mainStrip
+    val p = LocalPalette.current.on(s.color)
+    val haptics = LocalHapticFeedback.current
+    val open by rememberUpdatedState(onOpen)
+    Box(
+        Modifier
+            .align(look.stripSpot(s))
+            .navigationBarsPadding()
+            .padding(horizontal = s.margin.dp, vertical = minOf(s.margin, 12).dp)
+            .graphicsLayer {
+                val m = fold().coerceAtLeast(0f)
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+                scaleX = 0.4f + 0.6f * m
+                scaleY = 0.4f + 0.6f * m
+                alpha = (m * 1.6f - 0.4f).coerceIn(0f, 1f)
+            }
+            .size(s.height.dp)
+            .surface(look.surface, (s.height / 2).dp, p.bar, p.line)
+            .pointerInput(Unit) {
+                var moved = 0f
+                detectDragGestures(onDragStart = { moved = 0f }, onDragEnd = { if (moved > 24.dp.toPx()) open() }) { change, by ->
+                    change.consume()
+                    moved += by.getDistance()
+                }
+            }
+            .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                open()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        MarkLines(28, p.text)
+        if (tab != null && tab.loading && !tab.isBlank) {
+            CircularProgressIndicator(
+                progress = { tab.progress / 100f },
+                modifier = Modifier.size(s.height.dp),
+                color = LocalPalette.current.accent,
+                strokeWidth = 2.dp,
+                trackColor = Color.Transparent,
+            )
         }
     }
 }

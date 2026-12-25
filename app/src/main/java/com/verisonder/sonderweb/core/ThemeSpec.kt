@@ -28,6 +28,11 @@ data class ThemeSpec(
 ) {
     /** The strip with the address: the bar that typing and Find in page open from. */
     val mainStrip: StripSpec get() = strips.first { s -> s.pieces.any { BarItem.ADDRESS in it } }
+
+    /** A dock and an address pill meeting in a corner: swiped away, they fold into one round button there. */
+    val folds: Boolean
+        get() = mainStrip.wrap && mainStrip.floating && mainStrip.edge == Edge.BOTTOM &&
+            strips.any { it.edge == Edge.LEFT || it.edge == Edge.RIGHT }
 }
 
 /** What can be taken from a theme on its own. A bar, menu, tab list and start page each bring their

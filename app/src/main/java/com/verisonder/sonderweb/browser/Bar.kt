@@ -32,6 +32,9 @@ object Bar {
     var mode = SLIDE
         private set
 
+    /** A theme's bar that folds into a round button when you swipe it away, whatever [mode] says. */
+    var folds = false
+
     private val lastY = HashMap<Long, Int>()
     private var travel = 0
 
@@ -100,8 +103,8 @@ object Bar {
     /** You swiped the bar sideways: out of the way (into the button; in slide mode it stays
      *  hidden, like swiping it down, until you tap its handle). */
     fun compact() {
-        if (mode == ALWAYS) return
-        if (mode == SLIDE) {
+        if (mode == ALWAYS && !folds) return
+        if (mode == SLIDE || folds) {
             putDown()
             return
         }
@@ -111,7 +114,7 @@ object Bar {
 
     /** You swiped the bar down: hidden at the bottom edge until you tap its handle. */
     fun putDown() {
-        if (mode != SLIDE) return
+        if (mode != SLIDE && !folds) return
         travel = 0
         down = true
         hidden = true

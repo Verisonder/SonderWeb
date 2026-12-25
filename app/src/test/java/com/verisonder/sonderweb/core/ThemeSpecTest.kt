@@ -79,4 +79,9 @@ class ThemeSpecTest {
         val other = old.copy(author = "someone")
         assertEquals(other, SonderThemes.latest(other))
     }
+
+    @Test
+    fun onlyADockWithAnAddressPillFolds() {
+        assertEquals(listOf("sidecar"), SonderThemes.all.filter { it.folds }.map { it.id })
+    }
 }
