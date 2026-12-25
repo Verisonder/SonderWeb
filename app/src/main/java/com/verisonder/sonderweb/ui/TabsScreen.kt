@@ -165,7 +165,7 @@ fun TabsScreen(ui: UiState) {
                     Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .clickable { ui.panel = Panel.None },
+                        .clickable { leaveTabs(ui, privateMode) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Outlined.Close, "Close", tint = p.text, modifier = Modifier.size(22.dp))
@@ -178,7 +178,7 @@ fun TabsScreen(ui: UiState) {
                     fontSize = 15.sp,
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { ui.panel = Panel.None }
+                        .clickable { leaveTabs(ui, privateMode) }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                 )
             }
@@ -266,6 +266,17 @@ fun TabsScreen(ui: UiState) {
             }
         }
     }
+}
+
+/** Done: to the tab you were on last in the list you're looking at ([privateMode]: the private one).
+ *  From a private tab, a look at your normal tabs and Done goes to those, not back to the private one. */
+internal fun leaveTabs(ui: UiState, privateMode: Boolean) {
+    val now = Browser.current
+    if (now != null && now.isPrivate != privateMode) {
+        val last = Browser.tabs.filter { it.isPrivate == privateMode }.maxByOrNull { it.lastUsed }
+        if (last != null) Browser.select(last) else if (!privateMode) Browser.newTab(null, isPrivate = false)
+    }
+    ui.panel = Panel.None
 }
 
 @Composable

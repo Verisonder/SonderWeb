@@ -88,7 +88,7 @@ internal fun ThemeTabs(
                     color = p.text,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { ui.panel = Panel.None }.padding(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { leaveTabs(ui, privateMode) }.padding(horizontal = 14.dp, vertical = 10.dp),
                 )
             }
         }
@@ -369,7 +369,7 @@ private fun TabsButton(item: BarItem, ui: UiState, look: ThemeSpec, corner: Int,
                         BarItem.BOOKMARKS -> ui.panel = Panel.Bookmarks
                         BarItem.PRIVATE -> onPrivate(true)
                         // From the private list: your tabs. On them already: back to the page.
-                        BarItem.TABS -> if (privateMode) onPrivate(false) else ui.panel = Panel.None
+                        BarItem.TABS -> if (privateMode) onPrivate(false) else leaveTabs(ui, privateMode = false)
                         BarItem.MENU -> menu = true
                         else -> ui.panel = Panel.None
                     }
