@@ -98,6 +98,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.verisonder.sonderweb.BuildConfig
+import com.verisonder.sonderweb.browser.Bar
 import com.verisonder.sonderweb.browser.Browser
 import com.verisonder.sonderweb.browser.Ublock
 import com.verisonder.sonderweb.core.SearchEngines
@@ -441,15 +442,23 @@ private fun MainPage(
         val q = query.trim().lowercase()
         // What a theme doesn't have, or has its own of, isn't in Settings while it's on.
         val gone = buildSet<String> {
-            if (AppTheme.of(ThemePart.START) != null) addAll(ownStartOnly)
+            AppTheme.of(ThemePart.START)?.start?.let {
+                addAll(ownStartOnly)
+                if (StartBlock.SEARCH !in it.blocks) addAll(listOf("Search field", "Search button"))
+                if (StartBlock.SITES !in it.blocks) addAll(listOf("Shortcuts", "Shortcut names", "Add button"))
+                if (StartBlock.DATE !in it.blocks) addAll(listOf("Weather", "City"))
+                if (StartBlock.CLOCK !in it.blocks && StartBlock.DATE !in it.blocks) add("Clock")
+            }
+            if (AppTheme.of(ThemePart.ICONS)?.start?.sites == SitesStyle.WORDS) add("Shortcut names")
             if (AppTheme.of(ThemePart.COLORS) != null) addAll(listOf("Accent colour", "Pure black"))
             if (AppTheme.of(ThemePart.FONT) != null) add("Font")
             if (AppTheme.of(ThemePart.TABS) != null) addAll(listOf("Tab list layout", "List view", "Tabs at the bottom"))
             if (AppTheme.of(ThemePart.MENU) != null) add("Grouped menu")
             AppTheme.of(ThemePart.BAR)?.let {
-                addAll(listOf("Address bar position", "Floating address bar", "Button size", "Button position"))
+                addAll(listOf("Address bar position", "Floating address bar", "Button size", "Button position", "Search button"))
                 if (!it.mainStrip.hideOnScroll) add("Hide address bar")
             }
+            if (Browser.prefs.barHide != Bar.BUTTON) addAll(listOf("Button size", "Button position"))
         }
         val hits = index.filter { (name, pg) -> name !in gone && (name.lowercase().contains(q) || pg.title.lowercase().contains(q)) }
         GroupTitle("Results")
@@ -843,17 +852,26 @@ private fun OptionsPage(ui: UiState) {
         if (bar == null) Choice("Shrink to a small button", barHide == 2, "Tap it, or scroll to the top of the page, to bring the bar back") {
             barHide = 2; prefs.barHide = 2; changed()
         }
-        Choice("Slide away while scrolling", if (bar == null) barHide == 1 else barHide != 0, "Scroll up to bring it back. Swipe it down or sideways to keep it hidden until you tap it") {
+        Choice("Slide away while scrolling", if (bar == null) barHide == 1 else barHide != 0,
+            when {
+                bar?.folds == true -> "Scroll up to bring it back"
+                (bar?.let { it.mainStrip.edge == Edge.TOP } ?: barTop) -> "Scroll up to bring it back. Swipe it sideways to keep it hidden until you tap it"
+                else -> "Scroll up to bring it back. Swipe it down or sideways to keep it hidden until you tap it"
+            },
+        ) {
             barHide = 1; prefs.barHide = 1; changed()
         }
         Choice("Always shown", barHide == 0) { barHide = 0; prefs.barHide = 0; changed() }
     }
 
     GroupTitle("Size")
-    Group { BarSizes(ui) }
+    Group { BarSizes(ui, small = bar == null && barHide == Bar.BUTTON) }
 
-    if (bar == null) GroupTitle("Advanced")
-    if (bar == null) Group { ButtonPlace(ui) }
+    // (The small button is only there when the bar shrinks into it.)
+    if (bar == null && barHide == Bar.BUTTON) {
+        GroupTitle("Advanced")
+        Group { ButtonPlace(ui) }
+    }
 
     GroupTitle("Screen")
     Group {
@@ -884,7 +902,7 @@ private fun OptionsPage(ui: UiState) {
 
 /** Bar and button size, each with a live preview that resizes as you slide. */
 @Composable
-private fun BarSizes(ui: UiState) {
+private fun BarSizes(ui: UiState, small: Boolean) {
     val p = LocalPalette.current
     val prefs = Browser.prefs
     var bar by remember { mutableStateOf(prefs.barSize.toFloat()) }
@@ -923,8 +941,7 @@ private fun BarSizes(ui: UiState) {
             colors = colors,
         )
     }
-    // (A theme's bar has no small button.)
-    if (AppTheme.of(ThemePart.BAR) == null) Column(Modifier.fillMaxWidth().background(p.field).padding(horizontal = 18.dp, vertical = 14.dp)) {
+    if (small) Column(Modifier.fillMaxWidth().background(p.field).padding(horizontal = 18.dp, vertical = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Small button", color = p.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
             Text("${button.roundToInt()} dp", color = p.faint, fontSize = 14.sp)
@@ -1132,7 +1149,7 @@ private fun TabsPage() {
             holdCopy = it
             prefs.holdToCopy = it
         }
-        if (AppTheme.of(ThemePart.BAR)?.mainStrip?.edge != Edge.TOP) Toggle("Swipe up for tabs", "Swipe the address bar up to open the tab list (bar at the bottom).", swipeTabs) {
+        if (!(AppTheme.of(ThemePart.BAR)?.let { it.mainStrip.edge == Edge.TOP } ?: prefs.barOnTop)) Toggle("Swipe up for tabs", "Swipe the address bar up to open the tab list.", swipeTabs) {
             swipeTabs = it
             prefs.swipeUpTabs = it
         }
@@ -1779,7 +1796,8 @@ private fun StartSettings(ui: UiState) {
                 prefs.showShortcutNames = it
                 ui.themeVersion++
             }
-            Toggle("Add button", "The + after the shortcuts. Always shown while there are none", addTile) {
+            val words = AppTheme.of(ThemePart.ICONS)?.start?.sites == SitesStyle.WORDS
+            Toggle("Add button", (if (words) "Add a site, after your sites." else "The + after the shortcuts.") + " Always shown while there are none", addTile) {
                 addTile = it
                 prefs.showAddShortcut = it
                 ui.themeVersion++
@@ -1817,7 +1835,8 @@ private fun StartSettings(ui: UiState) {
             if (!it) Weather.forget()
             ui.themeVersion++
         }
-        Toggle("Phone's time and battery", "The status bar at the top, over the start page. Off: hidden there; swipe down to peek.", startStatus) {
+        // (Without the phone's status bar at all, there's nothing to show here either.)
+        if (prefs.showStatusBar) Toggle("Phone's time and battery", "The status bar at the top, over the start page. Off: hidden there; swipe down to peek.", startStatus) {
             startStatus = it
             prefs.startStatusBar = it
             ui.themeVersion++
@@ -1910,7 +1929,7 @@ private fun StartSettings(ui: UiState) {
             }
         }
     }
-    if (has(StartBlock.SITES)) Hint("Add shortcuts with the + on the start page. Long-press one to edit or remove it.")
+    if (has(StartBlock.SITES)) Hint(if (AppTheme.of(ThemePart.ICONS)?.start?.sites == SitesStyle.WORDS) "Hold a site on the start page to edit or remove it." else "Add shortcuts with the + on the start page. Long-press one to edit or remove it.")
     AdvancedStart(ui)
 }
 
