@@ -127,7 +127,7 @@ internal fun ColumnScope.CodeEditor(ui: UiState, draft: ThemeDraft, shown: Theme
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Box(Modifier.fillMaxWidth().height(if (typing) 120.dp else 210.dp)) {
         WidePicture(ui, shown, dark, Modifier.fillMaxSize().padding(horizontal = 16.dp))
-        if (draft.spec.other != null) DarkButton(dark, Modifier.align(Alignment.TopEnd).padding(end = 12.dp), onDark)
+        if (draft.spec.other != null) DarkButton(dark, Modifier.fillMaxSize().padding(horizontal = 16.dp), onDark)
     }
     Spacer(Modifier.height(12.dp))
 

@@ -137,7 +137,7 @@ internal fun ColumnScope.AdvancedEditor(ui: UiState, draft: ThemeDraft, shown: T
                     }
                 }
                 if (part == Piece.BAR) BarHandles(work) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-                if (t.other != null) DarkButton(dark, Modifier.align(Alignment.TopEnd), onDark)
+                if (t.other != null) DarkButton(dark, Modifier.fillMaxSize().padding(horizontal = 22.dp), onDark)
             }
             Spacer(Modifier.height(12.dp))
             Column(Modifier.weight(0.54f).fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(p.card)) {
@@ -185,10 +185,9 @@ internal fun ColumnScope.AdvancedEditor(ui: UiState, draft: ThemeDraft, shown: T
 internal fun WidePicture(ui: UiState, theme: ThemeSpec, dark: Boolean, modifier: Modifier, over: @Composable BoxScope.() -> Unit = {}) {
     val p = LocalPalette.current
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val high = (PHONE_W * maxHeight.value / maxWidth.value).coerceIn(150f, PHONE_H)
+        val high = pictureHigh(maxWidth.value, maxHeight.value)
         val shape = RoundedCornerShape(18.dp)
-        // (Higher than a phone it gets narrower instead.)
-        val wide = minOf(maxWidth.value, maxHeight.value * PHONE_W / high).dp
+        val wide = pictureWide(maxWidth.value, maxHeight.value).dp
         Box(Modifier.width(wide).clip(shape).border(1.dp, p.line, shape)) {
             ThemePicture(ui, theme, Modifier.fillMaxWidth(), dark = dark, high = high, over = over)
             // Nothing in the picture itself reacts.
@@ -197,13 +196,26 @@ internal fun WidePicture(ui: UiState, theme: ThemeSpec, dark: Boolean, modifier:
     }
 }
 
+/** How high the phone in a [WidePicture] is with [w] by [h] of room. */
+private fun pictureHigh(w: Float, h: Float) = (PHONE_W * h / w).coerceIn(150f, PHONE_H)
+
+/** And how wide the picture gets: higher than a phone it gets narrower instead. */
+private fun pictureWide(w: Float, h: Float) = minOf(w, h * PHONE_W / pictureHigh(w, h))
+
+/** Light or dark, in the top right corner of a [WidePicture] with the same [modifier], as far from its
+ *  top as from its side. (On its own, so it can lie over what's laid over the picture.) */
 @Composable
 internal fun DarkButton(dark: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val p = LocalPalette.current
-    Box(
-        modifier.padding(end = 6.dp, top = 6.dp).size(40.dp).shadow(4.dp, CircleShape).background(p.field).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(if (dark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode, if (dark) "See it light" else "See it dark", tint = p.text, modifier = Modifier.size(20.dp)) }
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val wide = pictureWide(maxWidth.value, maxHeight.value)
+        Box(Modifier.size(wide.dp, (wide * pictureHigh(maxWidth.value, maxHeight.value) / PHONE_W).dp)) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(8.dp).size(40.dp).shadow(4.dp, CircleShape).background(p.field).clickable(onClick = onClick),
+                contentAlignment = Alignment.Center,
+            ) { Icon(if (dark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode, if (dark) "See it light" else "See it dark", tint = p.text, modifier = Modifier.size(20.dp)) }
+        }
+    }
 }
 
 // ---- Dragging ----
