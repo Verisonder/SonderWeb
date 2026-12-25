@@ -385,7 +385,7 @@ object Community {
     fun remove(t: SharedTheme) = act("It wasn't removed") {
         comment(t.n, "/remove")
         scope.launch { themes = themes - t }
-        say("${t.theme.name} is being removed")
+        say("${t.theme.name} is gone for everyone in a few minutes")
     }
 
     fun keep(t: SharedTheme) = act("That didn't work") {

@@ -300,6 +300,8 @@ class MainActivity : ComponentActivity(), Browser.Host {
     override fun onStart() {
         super.onStart()
         ownScreen = false
+        com.verisonder.sonderweb.data.UpdateJob.inUse = true
+        com.verisonder.sonderweb.data.UpdateJob.cancel(this)
         // Updates: looked for each time you come back (at most every few hours), also when one
         // was already found, so an even newer version replaces it.
         lifecycleScope.launch { com.verisonder.sonderweb.data.AppUpdate.autoCheck(this@MainActivity) }
@@ -373,6 +375,8 @@ class MainActivity : ComponentActivity(), Browser.Host {
         // video filling it, often black.
         Browser.current?.let { it.flatWhenLeft = if (isInPictureInPictureMode || inPip) null else it.lastFlat }
         Browser.saveTabs()
+        com.verisonder.sonderweb.data.UpdateJob.inUse = isInPictureInPictureMode
+        com.verisonder.sonderweb.data.AppUpdate.left(this)
         // Still on screen in the small picture-in-picture window: the page keeps playing, and
         // private tabs don't lock under it. That happens when the window is closed.
         if (isInPictureInPictureMode) return

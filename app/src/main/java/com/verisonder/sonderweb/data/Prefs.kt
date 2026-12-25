@@ -439,6 +439,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("suggest_bookmarks", true)
         set(v) = sp.edit().putBoolean("suggest_bookmarks", v).apply()
 
+    /** Settings › About: new versions are fetched and put in by themselves (on Wi-Fi). */
+    var autoUpdate: Boolean
+        get() = sp.getBoolean("auto_update", true)
+        set(v) = sp.edit().putBoolean("auto_update", v).apply()
+
+    /** The same on mobile data. */
+    var autoUpdateMobile: Boolean
+        get() = sp.getBoolean("auto_update_mobile", false)
+        set(v) = sp.edit().putBoolean("auto_update_mobile", v).apply()
+
     /** 0 = follow the system, 1 = light, 2 = dark. (3, OLED in 5.6.2, now reads as dark + [pureBlack].) */
     var theme: Int
         get() = sp.getInt("theme", 0).let { if (it == 3) 2 else it }

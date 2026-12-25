@@ -2,6 +2,8 @@ package com.verisonder.sonderweb.data
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -10,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
 import com.verisonder.sonderweb.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -21,7 +24,8 @@ import java.net.URL
  * Updates from the GitHub releases (the same signed APK the release page has).
  * SonderWeb checks by itself when it opens (at most every few hours); a new version shows as
  * a small blue dot on the menu button and on Settings, and installs from Settings › About
- * in one tap (Android asks to confirm, as for any app update).
+ * in one tap (Android asks to confirm, as for any app update). With automatic updates on, it's
+ * also downloaded by itself, and on Android 12 and newer put in by [UpdateJob] while you're away.
  */
 object AppUpdate {
 
@@ -51,8 +55,75 @@ object AppUpdate {
         withContext(Dispatchers.IO) { cleanUp(ctx) }
         restore(ctx)
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (System.currentTimeMillis() - sp.getLong("checkedAt", 0L) < AUTO_EVERY_MS) return
-        runCatching { check(ctx) }
+        if (System.currentTimeMillis() - sp.getLong("checkedAt", 0L) >= AUTO_EVERY_MS) runCatching { check(ctx) }
+        fetch(ctx)
+    }
+
+    /** Android lets an app update itself without asking from version 12 on. */
+    val CAN_ALONE = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    /** Whether you've let SonderWeb install apps (it's what updating itself takes). */
+    fun allowed(ctx: Context) = ctx.packageManager.canRequestPackageInstalls()
+
+    fun askAllowed(ctx: Context) {
+        runCatching {
+            ctx.startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.packageName))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+
+    /** The network may be used for an update by itself: Wi-Fi that isn't counted, or mobile data if you said so. */
+    private fun mayFetch(ctx: Context): Boolean {
+        val prefs = Prefs(ctx)
+        if (!prefs.autoUpdate) return false
+        val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return false
+        val net = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
+        if (!net.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return false
+        if (!cm.isActiveNetworkMetered) return true
+        return prefs.autoUpdateMobile && (Build.VERSION.SDK_INT < 28 || net.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING))
+    }
+
+    /** Downloads the new version by itself, if that's allowed now. A cut-off one carries on next time. */
+    suspend fun fetch(ctx: Context): Unit = withContext<Unit>(Dispatchers.Main) {
+        val info = available ?: return@withContext
+        if (progress != null || ready == info.version || !mayFetch(ctx)) return@withContext
+        progress = 0f
+        try {
+            withContext(Dispatchers.IO) { download(ctx, info) { mayFetch(ctx) } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Next time.
+        } finally {
+            progress = null
+        }
+    }
+
+    /** Leaving the app with a new version out: it's put in later, if you're still away by then. */
+    fun left(ctx: Context) {
+        val info = available ?: return
+        if (!CAN_ALONE || !Prefs(ctx).autoUpdate || !allowed(ctx) || stuck(ctx) == info.version) return
+        UpdateJob.plan(ctx)
+    }
+
+    /** The version that couldn't be put in without you: it waits for your tap. */
+    fun stuck(ctx: Context): String? = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("stuck", null)
+
+    fun setStuck(ctx: Context, version: String) =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("stuck", version).apply()
+
+    /** From the job, maybe with the app not running: finishes the download and gives the file. */
+    suspend fun finished(ctx: Context): Pair<String, File>? {
+        withContext(Dispatchers.Main) { restore(ctx) }
+        fetch(ctx)
+        return withContext(Dispatchers.Main) { ready?.let { it to apk(ctx, it) } }
+    }
+
+    /** A download that turned out to be broken. */
+    fun discard(ctx: Context, version: String) {
+        apk(ctx, version).delete()
     }
 
     private fun restore(ctx: Context) {
@@ -165,14 +236,12 @@ object AppUpdate {
 
     /** Downloads the APK (progress in [progress]) and opens Android's installer. */
     suspend fun install(ctx: Context, info: Info) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ctx.packageManager.canRequestPackageInstalls()) {
+        if (!allowed(ctx)) {
             // One-time switch in Android's settings: "Allow from this source".
-            ctx.startActivity(
-                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.packageName))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
+            askAllowed(ctx)
             return
         }
+        if (progress != null) return
         progress = 0f
         val file = try {
             withContext(Dispatchers.IO) { download(ctx, info) }
@@ -188,9 +257,10 @@ object AppUpdate {
 
     /**
      * Downloads the APK once: a finished file is reused, and a download that was cut off (app
-     * closed, network gone) carries on from where it stopped instead of starting over.
+     * closed, network gone) carries on from where it stopped instead of starting over. It stops when
+     * [may] says no (asked every few seconds: Wi-Fi gone, mobile data now).
      */
-    private suspend fun download(ctx: Context, info: Info): File {
+    private suspend fun download(ctx: Context, info: Info, may: () -> Boolean = { true }): File {
         val dir = updatesDir(ctx)
         val out = apk(ctx, info.version)
         if (out.exists() && out.length() > 0) return out
@@ -224,7 +294,13 @@ object AppUpdate {
                     val buf = ByteArray(64 * 1024)
                     var done = start
                     var shown = 0f
+                    var asked = System.currentTimeMillis()
                     while (true) {
+                        val now = System.currentTimeMillis()
+                        if (now - asked > 3_000) {
+                            asked = now
+                            if (!may()) throw IllegalStateException("Not on this network")
+                        }
                         val n = input.read(buf)
                         if (n < 0) break
                         o.write(buf, 0, n)

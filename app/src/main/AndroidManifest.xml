@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Installing SonderWeb's own updates (Android asks you each time). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Automatic updates (Android 12+): SonderWeb's own, while you're not using it. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Passkeys and passwords from your password manager (Proton Pass, Google, Bitwarden…):
          lets the browser tell Android which site is asking, as Chrome and Firefox do.
          Without it Android 14+ refuses, and sites only see "partial passkey support". -->
@@ -137,6 +139,15 @@
             android:name=".browser.DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- Puts a new version in while you're away (Settings › About › Update automatically). -->
+        <service
+            android:name=".data.UpdateJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver
+            android:name=".data.UpdateAnswer"
+            android:exported="false" />
 
         <!-- Sound and video keep playing when you leave the app or turn the screen off. -->
         <service

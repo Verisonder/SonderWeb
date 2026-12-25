@@ -3,6 +3,7 @@ package com.verisonder.sonderweb.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,11 +23,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -41,15 +50,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.verisonder.sonderweb.browser.Browser
 import com.verisonder.sonderweb.core.SonderThemes
 import com.verisonder.sonderweb.core.StartArt
+import com.verisonder.sonderweb.core.ThemeFilter
 import com.verisonder.sonderweb.core.ThemeFont
+import com.verisonder.sonderweb.core.ThemeSearch
 import com.verisonder.sonderweb.core.ThemeSpec
 import com.verisonder.sonderweb.data.AppTheme
 import com.verisonder.sonderweb.data.Community
@@ -135,10 +150,16 @@ private fun Average(t: SharedTheme, modifier: Modifier = Modifier) {
 internal object SharedView {
     var newest by mutableStateOf(false)
     var most by mutableIntStateOf(PAGE)
+    var query by mutableStateOf("")
+    var filters by mutableStateOf(emptySet<ThemeFilter>())
+    var choosing by mutableStateOf(false)
 
     fun reset() {
         newest = false
         most = PAGE
+        query = ""
+        filters = emptySet()
+        choosing = false
     }
 }
 
@@ -197,6 +218,15 @@ internal fun AllThemes(ui: UiState, onMaker: (String) -> Unit, onPick: (Listed) 
             liked.map { Listed(it.theme, it) } + ours + rest.map { Listed(it.theme, it) }
         }
     }
+    val query = SharedView.query
+    val filters = SharedView.filters
+    val found = remember(list, query, filters) {
+        list.filter { t ->
+            val by = t.shared?.let { Community.nameOf(it.by) } ?: SonderThemes.AUTHOR
+            ThemeSearch.fits(filters, t.theme, t.shared == null, t.rated) &&
+                ThemeSearch.finds(query, t.theme?.name ?: "SonderWeb", by, t.theme?.about ?: "")
+        }
+    }
 
     Community.sent.forEach { s ->
         Row(
@@ -217,6 +247,7 @@ internal fun AllThemes(ui: UiState, onMaker: (String) -> Unit, onPick: (Listed) 
             Grid(ui, reported.map { Listed(it.theme, it) }, onMaker, onPick)
         }
     }
+    FindThemes(list)
     if (all.isEmpty()) {
         Spacer(Modifier.height(16.dp))
     } else {
@@ -224,8 +255,9 @@ internal fun AllThemes(ui: UiState, onMaker: (String) -> Unit, onPick: (Listed) 
             Segmented(listOf("Top", "New"), if (newest) 1 else 0, p.accent) { SharedView.newest = it == 1 }
         }
     }
-    Grid(ui, list.take(most), onMaker, onPick)
-    if (list.size > most) {
+    Grid(ui, found.take(most), onMaker, onPick)
+    if (found.isEmpty()) Hint("Nothing matches.")
+    if (found.size > most) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Word("Show more", p.accentInk) { SharedView.most += PAGE } }
     }
     when {
@@ -243,6 +275,80 @@ internal fun AllThemes(ui: UiState, onMaker: (String) -> Unit, onPick: (Listed) 
             Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(name, color = p.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
                 Word("Unban", p.accentInk) { Community.unban(name) }
+            }
+        }
+    }
+}
+
+private val Listed.rated: Float get() = shared?.takeIf { it.votes > 0 }?.stars ?: 0f
+
+/** The search field, with the filters behind its button. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FindThemes(list: List<Listed>) {
+    val p = LocalPalette.current
+    val keys = LocalSoftwareKeyboardController.current
+    val query = SharedView.query
+    val on = SharedView.filters
+    Row(
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).fillMaxWidth().settingsCard(26.dp).height(52.dp).padding(start = 18.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Search, null, tint = p.mute, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(14.dp))
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) Text("Search themes and makers", color = p.faint, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicTextField(
+                query,
+                {
+                    SharedView.query = it.take(60)
+                    SharedView.most = PAGE
+                },
+                singleLine = true,
+                textStyle = TextStyle(fontFamily = Inter, color = p.text, fontSize = 15.sp),
+                cursorBrush = SolidColor(p.accentInk),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { keys?.hide() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (query.isNotEmpty()) {
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable { SharedView.query = "" }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Close, "Clear", tint = p.mute, modifier = Modifier.size(20.dp))
+            }
+        }
+        // Lit while something is filtered out, also with the choices folded away.
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(if (on.isEmpty()) Color.Transparent else p.accent).clickable { SharedView.choosing = !SharedView.choosing },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.Tune, "Filters", tint = if (on.isEmpty()) p.text else p.onAccent, modifier = Modifier.size(22.dp))
+        }
+    }
+    AnimatedVisibility(SharedView.choosing) {
+        // Only what there is something of.
+        val some = remember(list, on) { ThemeFilter.entries.filter { f -> f in on || list.any { it.theme != null && f.fits(it.theme, it.shared == null, it.rated) } } }
+        FlowRow(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            some.forEach { f ->
+                val lit = f in on
+                Text(
+                    f.label,
+                    color = if (lit) p.onAccent else p.text,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (lit) p.accent else p.field)
+                        .clickable {
+                            SharedView.filters = if (lit) on - f else on + f
+                            SharedView.most = PAGE
+                        }
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                )
             }
         }
     }
@@ -380,7 +486,8 @@ internal fun SharedActions(ui: UiState, t: SharedTheme, onDone: () -> Unit) {
             Word("Report", p.mute) { sure = Triple("Report ${t.theme.name}?", "Report") { signed { Community.report(t) } } }
         }
         if (yours || Community.isOwner) {
-            Word("Remove", p.danger) { sure = Triple("Remove ${t.theme.name} for everyone?", "Remove") { Community.remove(t); onDone() } }
+            val word = if (yours) "Delete" else "Remove"
+            Word(word, p.danger) { sure = Triple("$word ${t.theme.name} for everyone?", word) { Community.remove(t); onDone() } }
         }
         if (Community.isOwner) {
             if (!yours) Word("Ban ${t.by}", p.danger) { sure = Triple("Ban ${t.by}? All their themes and ratings go too.", "Ban") { Community.ban(t); onDone() } }

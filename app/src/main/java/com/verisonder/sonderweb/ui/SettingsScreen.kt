@@ -222,6 +222,8 @@ private val index: List<Pair<String, Page>> = (
     "Button size" to Page.Options,
     "Button position" to Page.Options,
     "Update" to Page.About,
+    "Update automatically" to Page.About,
+    "Update on mobile data" to Page.About,
     "Version" to Page.About,
     "Status bar" to Page.Options,
     "Reopen tabs" to Page.Tabs,
@@ -1350,7 +1352,10 @@ private fun AboutPage(ui: UiState) {
     val transfer = com.verisonder.sonderweb.data.Transfer
     var copying by remember { mutableStateOf(false) }
     Spacer(Modifier.height(8.dp))
-    Group { UpdateRow() }
+    Group {
+        UpdateRow()
+        AutoUpdateRows()
+    }
     Spacer(Modifier.height(12.dp))
     // Everything to the other app (SonderWeb ↔ SonderWeb Sync); it asks before copying it in.
     Group {
@@ -1489,6 +1494,47 @@ private fun AboutPage(ui: UiState) {
             "Themes: the fonts Manrope, Pixelify Sans, Bricolage Grotesque, Doto and Space Grotesk (SIL Open Font License 1.1), Phosphor Icons and Pixelarticons (MIT)\n" +
             "No accounts, no telemetry, no tracking.",
     )
+}
+
+/** Updates that come by themselves: on Wi-Fi, and on mobile data if you say so. */
+@Composable
+private fun AutoUpdateRows() {
+    val ctx = LocalContext.current
+    val up = com.verisonder.sonderweb.data.AppUpdate
+    val prefs = Browser.prefs
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var auto by remember { mutableStateOf(prefs.autoUpdate) }
+    var mobile by remember { mutableStateOf(prefs.autoUpdateMobile) }
+    // Looked at again when you come back from Android's settings.
+    var allowed by remember { mutableStateOf(up.allowed(ctx)) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val life = (ctx as? androidx.activity.ComponentActivity)?.lifecycle
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) allowed = up.allowed(ctx)
+        }
+        life?.addObserver(watch)
+        onDispose { life?.removeObserver(watch) }
+    }
+    val fetch = { scope.launch { up.autoCheck(ctx) } }
+    Toggle(
+        "Update automatically",
+        if (up.CAN_ALONE && allowed) "On Wi-Fi, while you're not using SonderWeb" else "Downloads on Wi-Fi, then you tap Install",
+        auto,
+    ) {
+        auto = it
+        prefs.autoUpdate = it
+        if (it) fetch()
+    }
+    if (auto) {
+        Toggle("Also on mobile data", "An update is about 100 MB", mobile) {
+            mobile = it
+            prefs.autoUpdateMobile = it
+            if (it) fetch()
+        }
+        if (up.CAN_ALONE && !allowed) {
+            Action("Install without asking", "Allow SonderWeb in Android's settings") { up.askAllowed(ctx) }
+        }
+    }
 }
 
 /** Updates: check, see what's new, install in one tap. */
