@@ -452,7 +452,7 @@ private fun ShieldButton(tab: Tab) {
  * switch to it, all in one movement.
  */
 @Composable
-fun TabCountButton(count: Int, top: Boolean, width: androidx.compose.ui.unit.Dp = 44.dp, corner: androidx.compose.ui.unit.Dp = 5.dp, onClick: () -> Unit) {
+fun TabCountButton(count: Int, top: Boolean, width: androidx.compose.ui.unit.Dp = 44.dp, corner: androidx.compose.ui.unit.Dp = 5.dp, look: com.verisonder.sonderweb.core.ThemeSpec? = null, onClick: () -> Unit) {
     val p = LocalPalette.current
     val haptics = LocalHapticFeedback.current
     val tap by rememberUpdatedState(onClick)
@@ -517,7 +517,7 @@ fun TabCountButton(count: Int, top: Boolean, width: androidx.compose.ui.unit.Dp 
                 )
             }
         }
-        TabPickerPopup(picker, end = true)
+        TabPickerPopup(picker, look)
     }
 }
 
@@ -729,17 +729,19 @@ private suspend fun AwaitPointerEventScope.pickTab(picker: TabPicker, haptics: H
 }
 
 @Composable
-fun TabPickerPopup(picker: TabPicker, end: Boolean = false) {
-    val p = LocalPalette.current
+fun TabPickerPopup(picker: TabPicker, look: com.verisonder.sonderweb.core.ThemeSpec? = null) {
+    // In a theme: its own colours, not those of the strip the button is on.
+    val p = if (look != null) LocalWhole.current ?: LocalPalette.current else LocalPalette.current
     val show by animateFloatAsState(if (picker.open) 1f else 0f, spring(dampingRatio = 0.75f, stiffness = 520f), label = "picker")
     if (show < 0.01f || picker.tabs.isEmpty()) return
     val y = if (picker.top) picker.anchorH + picker.gapPx else -(picker.gapPx + picker.listH)
     val edge = with(LocalDensity.current) { 12.dp.roundToPx() }
     // Room around the list inside its popup window, so the shadow is never cut off.
     val room = with(LocalDensity.current) { 24.dp.roundToPx() }
-    // Opened from the tabs button at the right: the list sits at the screen's right edge, under
-    // your thumb; from the address it lines up with the address's left edge.
-    val place = remember(end, y, edge, room) {
+    // The list sits over the tabs button, under your thumb, and never closer to the screen's
+    // sides than [edge]: a button at the right has it at the right edge, one at the left at the left.
+    var origin by remember { mutableStateOf(0.85f) }
+    val place = remember(y, edge, room) {
         object : androidx.compose.ui.window.PopupPositionProvider {
             override fun calculatePosition(
                 anchorBounds: androidx.compose.ui.unit.IntRect,
@@ -747,7 +749,9 @@ fun TabPickerPopup(picker: TabPicker, end: Boolean = false) {
                 layoutDirection: androidx.compose.ui.unit.LayoutDirection,
                 popupContentSize: androidx.compose.ui.unit.IntSize,
             ): IntOffset {
-                val x = if (end) windowSize.width - popupContentSize.width - edge + room else anchorBounds.left - room
+                val most = (windowSize.width - popupContentSize.width - edge + room).coerceAtLeast(edge - room)
+                val x = (anchorBounds.center.x - popupContentSize.width / 2).coerceIn(edge - room, most)
+                origin = if (x == most) 0.85f else if (x == edge - room) 0.15f else 0.5f
                 return IntOffset(x, anchorBounds.top + y.roundToInt() - room)
             }
         }
@@ -757,21 +761,26 @@ fun TabPickerPopup(picker: TabPicker, end: Boolean = false) {
         properties = PopupProperties(focusable = false, clippingEnabled = false),
     ) {
         val shape = RoundedCornerShape(22.dp)
+        val round = look?.surface?.corner?.coerceAtMost(22) ?: 22
         Column(
             Modifier
                 .padding(with(LocalDensity.current) { room.toDp() })
                 .graphicsLayer {
                     compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
-                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (end) 0.85f else 0.5f, if (picker.top) 0f else 1f)
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(origin, if (picker.top) 0f else 1f)
                     val k = 0.85f + 0.15f * show
                     scaleX = k
                     scaleY = k
                     alpha = show.coerceIn(0f, 1f)
                 }
                 .width(300.dp)
-                .shadow(14.dp, shape)
-                .clip(shape)
-                .background(p.card)
+                .then(
+                    if (look != null) {
+                        Modifier.surface(look.surface.copy(fill = com.verisonder.sonderweb.core.Fill.SOLID), round.dp, p.card, p.line)
+                    } else {
+                        Modifier.shadow(14.dp, shape).clip(shape).background(p.card)
+                    },
+                )
                 .padding(vertical = 6.dp),
         ) {
             picker.tabs.forEachIndexed { i, t ->
@@ -782,7 +791,7 @@ fun TabPickerPopup(picker: TabPicker, end: Boolean = false) {
                         .fillMaxWidth()
                         .height(52.dp)
                         .padding(horizontal = 6.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape((round - 6).coerceAtLeast(0).dp))
                         .background(bg)
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,

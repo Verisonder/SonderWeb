@@ -126,7 +126,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /** The colours around the strips, for what opens from them. */
-private val LocalWhole = androidx.compose.runtime.staticCompositionLocalOf<Palette?> { null }
+internal val LocalWhole = androidx.compose.runtime.staticCompositionLocalOf<Palette?> { null }
 
 /** Where each button is on the screen, for Make your own: they're dragged on the bar itself. */
 internal class BarSpots {
@@ -627,7 +627,7 @@ private fun StripButton(item: BarItem, ui: UiState, tab: Tab?, look: ThemeSpec, 
             // With names under them, every icon gets the same height, so the names line up.
             Box(if (s.labels) Modifier.height(30.dp).wrapContentSize(unbounded = true) else Modifier, contentAlignment = Alignment.Center) { when {
                 item == BarItem.TABS -> CompositionLocalProvider(LocalPalette provides p.copy(mute = p.text)) {
-                    TabCountButton(Browser.countFor(tab?.isPrivate ?: false), top = top, width = 42.dp, corner = look.surface.corner.coerceAtMost(5).dp) {
+                    TabCountButton(Browser.countFor(tab?.isPrivate ?: false), top = top, width = 42.dp, corner = look.surface.corner.coerceAtMost(5).dp, look = look) {
                         tab?.let { Delegates.capture(it) }
                         ui.panel = Panel.Tabs
                     }
